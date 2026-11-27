@@ -1,0 +1,256 @@
+
+import {
+  Injectable,
+  NotFoundException,
+  ConflictException,
+} from '@nestjs/common';
+
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
+
+@Injectable()
+export class ProductsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // LISTAR PRODUTOS
+  async findAll() {
+    const products = await this.prisma.product.findMany({
+      where: {
+        active: true,
+      },
+      include: {
+        category: true,
+        images: {
+          orderBy: {
+            position: 'asc',
+          },
+        },
+        colors: true,
+        inventories: true,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return products.map(product => {
+      const stock: Record<string, number> = {};
+
+      for (const item of product.inventories) {
+        stock[`${item.color}::${item.size}`] = item.quantity;
+      }
+
+      return {
+        id: product.id,
+        name: product.name,
+        price: Number(product.price),
+        description: product.description,
+        category: product.category.name,
+        image: product.images[0]?.url ?? '',
+        images: product.images.map(image => image.url),
+        colors: product.colors.map(color => ({
+          name: color.name,
+          hex: color.hex,
+        })),
+        sizes: [...new Set(product.inventories.map(item => item.size))],
+        reviews: [],
+        stock,
+      };
+    });
+  }
+
+  // CADASTRAR PRODUTO
+  async createProduct(dto: CreateProductDto) {
+    const category = await this.prisma.category.findUnique({
+      where: { id: dto.categoryId },
+    });
+
+    if (!category) {
+      throw new NotFoundException('Categoria não encontrada.');
+    }
+
+    const existingProduct = await this.prisma.product.findUnique({
+      where: { slug: dto.slug },
+    });
+
+    if (existingProduct) {
+      throw new ConflictException(
+        'Já existe um produto com esse slug.',
+      );
+    }
+
+    const product = await this.prisma.product.create({
+      data: {
+        name: dto.name,
+        slug: dto.slug,
+        description: dto.description,
+        price: dto.price,
+        active: dto.active ?? true,
+        featured: dto.featured ?? false,
+        categoryId: dto.categoryId,
+
+        images: {
+          create: dto.images.map((image, index) => ({
+            url: image.url,
+            position: index,
+          })),
+        },
+
+        colors: {
+          create: dto.colors.map(color => ({
+            name: color.name,
+            hex: color.hex,
+          })),
+        },
+
+        inventories: {
+          create: dto.inventories.map(item => ({
+            color: item.color,
+            size: item.size,
+            quantity: item.quantity,
+          })),
+        },
+      },
+      include: {
+        category: true,
+        images: true,
+        colors: true,
+        inventories: true,
+      },
+    });
+
+    return {
+      message: 'Produto cadastrado com sucesso!',
+      product,
+    };
+  }
+
+  // ATUALIZAR PRODUTO
+  async updateProduct(id: string, dto: UpdateProductDto) {
+    const existingProduct = await this.prisma.product.findUnique({
+      where: { id },
+    });
+
+    if (!existingProduct) {
+      throw new NotFoundException('Produto não encontrado.');
+    }
+
+    if (dto.categoryId) {
+      const category = await this.prisma.category.findUnique({
+        where: { id: dto.categoryId },
+      });
+
+      if (!category) {
+        throw new NotFoundException('Categoria não encontrada.');
+      }
+    }
+
+    if (dto.slug) {
+      const existingSlug = await this.prisma.product.findFirst({
+        where: {
+          slug: dto.slug,
+          NOT: { id },
+        },
+      });
+
+      if (existingSlug) {
+        throw new ConflictException(
+          'Já existe outro produto com esse slug.',
+        );
+      }
+    }
+
+    return this.prisma.$transaction(async tx => {
+      const product = await tx.product.update({
+        where: { id },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name }),
+          ...(dto.slug !== undefined && { slug: dto.slug }),
+          ...(dto.description !== undefined && {
+            description: dto.description,
+          }),
+          ...(dto.price !== undefined && { price: dto.price }),
+          ...(dto.active !== undefined && { active: dto.active }),
+          ...(dto.featured !== undefined && {
+            featured: dto.featured,
+          }),
+          ...(dto.categoryId !== undefined && {
+            categoryId: dto.categoryId,
+          }),
+        },
+      });
+
+      if (dto.images !== undefined) {
+        await tx.productImage.deleteMany({
+          where: { productId: id },
+        });
+
+        if (dto.images.length) {
+          await tx.productImage.createMany({
+            data: dto.images.map((image, index) => ({
+              url: image.url,
+              position: index,
+              productId: id,
+            })),
+          });
+        }
+      }
+
+      if (dto.colors !== undefined) {
+        await tx.productColor.deleteMany({
+          where: { productId: id },
+        });
+
+        if (dto.colors.length) {
+          await tx.productColor.createMany({
+            data: dto.colors.map(color => ({
+              name: color.name,
+              hex: color.hex,
+              productId: id,
+            })),
+          });
+        }
+      }
+
+      if (dto.inventories !== undefined) {
+        await tx.inventory.deleteMany({
+          where: { productId: id },
+        });
+
+        if (dto.inventories.length) {
+          await tx.inventory.createMany({
+            data: dto.inventories.map(item => ({
+              color: item.color,
+              size: item.size,
+              quantity: item.quantity,
+              productId: id,
+            })),
+          });
+        }
+      }
+
+      return {
+        message: 'Produto atualizado com sucesso!',
+        product,
+      };
+    });
+  }
+
+  // EXCLUIR PRODUTO (DESATIVAR)
+  async removeProduct(id: string) {
+    const existingProduct = await this.prisma.product.findUnique({
+      where: { id },
+    });
+
+    if (!existingProduct) {
+      throw new NotFoundException('Produto não encontrado.');
+    }
+
+    return this.prisma.product.update({
+      where: { id },
+      data: { active: false },
+    });
+  }
+
+}
