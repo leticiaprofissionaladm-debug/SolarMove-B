@@ -1,12 +1,13 @@
-
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { OrdersModule } from './orders/orders.module'
+import { OrdersModule } from './orders/orders.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { ProductsModule } from './products/products.module';
 import { CategoriesModule } from './categories/categories.module';
-import { CartModule } from './carts/carts.module'
+import { CartModule } from './carts/carts.module';
+import { UsersModule } from './users/users.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -18,8 +19,7 @@ import { CartModule } from './carts/carts.module'
     CategoriesModule,
     OrdersModule,
     CartModule,
-
+    UsersModule,
   ],
 })
-
 export class AppModule {}
