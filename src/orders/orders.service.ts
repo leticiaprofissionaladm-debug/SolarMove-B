@@ -1,280 +1,342 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common'
 
 import {
-    BadRequestException,
-    ForbiddenException,
-    Injectable,
-    NotFoundException,
-  } from '@nestjs/common'
-  
-  import {
-    OrderStatus,
-    PaymentStatus,
-    Prisma,
-  } from '@prisma/client'
-  
-  import { randomUUID } from 'crypto'
-  import { PrismaService } from '../prisma/prisma.service'
-  
-  type CreateOrderItem = {
-    productId: string
-    quantity: number
-    color?: string
-    size?: string
-  }
-  
-  type CreateOrderData = {
-    items: CreateOrderItem[]
-    shipping?: number
-    shippingAddress?: Record<string, unknown>
-  }
-  
-  @Injectable()
-  export class OrdersService {
-    constructor(private readonly prisma: PrismaService) {}
-  
-    // Criar pedido e descontar estoque em uma transação
-    async create(userId: string, data: CreateOrderData) {
-      if (!data.items?.length) {
-        throw new BadRequestException('O pedido precisa ter pelo menos um produto.')
+  OrderStatus,
+  PaymentStatus,
+  Prisma,
+} from '@prisma/client'
+
+import { randomUUID } from 'crypto'
+import { PrismaService } from '../prisma/prisma.service'
+
+type CreateOrderItem = {
+  productId: string
+  quantity: number
+  color?: string
+  size?: string
+}
+
+type CreateOrderData = {
+  items: CreateOrderItem[]
+  shipping?: number
+  shippingAddress?: Record<string, unknown>
+}
+
+@Injectable()
+export class OrdersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // Criar pedido e descontar estoque em uma transação
+  async create(userId: string, data: CreateOrderData) {
+    if (!data.items?.length) {
+      throw new BadRequestException('O pedido precisa ter pelo menos um produto.')
+    }
+
+    if (
+      data.items.some(
+        item =>
+          !item.productId ||
+          !Number.isInteger(item.quantity) ||
+          item.quantity <= 0
+      )
+    ) {
+      throw new BadRequestException('Existem itens inválidos no pedido.')
+    }
+
+    const shipping = Number(data.shipping ?? 0)
+
+    if (!Number.isFinite(shipping) || shipping < 0) {
+      throw new BadRequestException('Valor de frete inválido.')
+    }
+
+    return this.prisma.$transaction(async tx => {
+      const user = await tx.user.findUnique({
+        where: { id: userId },
+      })
+
+      if (!user || !user.active) {
+        throw new NotFoundException('Cliente não encontrado ou inativo.')
       }
-  
-      if (
-        data.items.some(
-          item =>
-            !item.productId ||
-            !Number.isInteger(item.quantity) ||
-            item.quantity <= 0
-        )
-      ) {
-        throw new BadRequestException('Existem itens inválidos no pedido.')
-      }
-  
-      const shipping = Number(data.shipping ?? 0)
-  
-      if (!Number.isFinite(shipping) || shipping < 0) {
-        throw new BadRequestException('Valor de frete inválido.')
-      }
-  
-      return this.prisma.$transaction(async tx => {
-        const user = await tx.user.findUnique({
-          where: { id: userId },
+
+      let subtotal = 0
+
+      const orderItems: {
+        productId: string
+        name: string
+        price: Prisma.Decimal
+        quantity: number
+        color: string | null
+        size: string | null
+      }[] = []
+
+      for (const item of data.items) {
+        const product = await tx.product.findFirst({
+          where: {
+            id: item.productId,
+            active: true,
+          },
         })
-  
-        if (!user || !user.active) {
-          throw new NotFoundException('Cliente não encontrado ou inativo.')
+
+        if (!product) {
+          throw new NotFoundException(
+            `Produto não encontrado: ${item.productId}`
+          )
         }
-  
-        let subtotal = 0
-  
-        const orderItems: {
-          productId: string
-          name: string
-          price: Prisma.Decimal
-          quantity: number
-          color: string | null
-          size: string | null
-        }[] = []
-  
-        for (const item of data.items) {
-          const product = await tx.product.findFirst({
-            where: {
-              id: item.productId,
-              active: true,
+
+        const inventory = await tx.inventory.findUnique({
+          where: {
+            productId_color_size: {
+              productId: item.productId,
+              color: item.color ?? '',
+              size: item.size ?? '',
             },
-          })
-  
-          if (!product) {
-            throw new NotFoundException(
-              `Produto não encontrado: ${item.productId}`
-            )
-          }
-  
-          const inventory = await tx.inventory.findUnique({
-            where: {
-              productId_color_size: {
-                productId: item.productId,
-                color: item.color ?? '',
-                size: item.size ?? '',
-              },
-            },
-          })
-  
-          if (!inventory || inventory.quantity < item.quantity) {
-            throw new BadRequestException(
-              `Estoque insuficiente para ${product.name}.`
-            )
-          }
-  
-          const updated = await tx.inventory.updateMany({
-            where: {
-              id: inventory.id,
-              quantity: { gte: item.quantity },
-            },
-            data: {
-              quantity: { decrement: item.quantity },
-            },
-          })
-  
-          if (updated.count !== 1) {
-            throw new BadRequestException(
-              `Estoque insuficiente para ${product.name}.`
-            )
-          }
-  
-          const price = Number(product.price)
-  
-          subtotal += price * item.quantity
-  
-          orderItems.push({
-            productId: product.id,
-            name: product.name,
-            price: product.price,
-            quantity: item.quantity,
-            color: item.color ?? null,
-            size: item.size ?? null,
-          })
+          },
+        })
+
+        if (!inventory || inventory.quantity < item.quantity) {
+          throw new BadRequestException(
+            `Estoque insuficiente para ${product.name}.`
+          )
         }
-  
-        const total = subtotal + shipping
-  
-        return tx.order.create({
+
+        const updated = await tx.inventory.updateMany({
+          where: {
+            id: inventory.id,
+            quantity: { gte: item.quantity },
+          },
           data: {
-            code: `SM-${randomUUID().slice(0, 8).toUpperCase()}`,
-            userId: user.id,
-            status: OrderStatus.PENDING,
-            paymentStatus: PaymentStatus.PENDING,
-            subtotal,
-            shipping,
-            total,
-            customerName: user.name,
-            customerEmail: user.email,
-            customerPhone: user.phone,
-            shippingAddress: data.shippingAddress
-              ? data.shippingAddress as Prisma.InputJsonValue
-              : Prisma.JsonNull,
-            items: {
-              create: orderItems,
-            },
-          },
-          include: {
-            items: true,
+            quantity: { decrement: item.quantity },
           },
         })
-      })
-    }
-  
-    // Cliente consulta somente seus próprios pedidos
-    async findMine(userId: string) {
-      return this.prisma.order.findMany({
-        where: { userId },
-        include: {
+
+        if (updated.count !== 1) {
+          throw new BadRequestException(
+            `Estoque insuficiente para ${product.name}.`
+          )
+        }
+
+        const price = Number(product.price)
+
+        subtotal += price * item.quantity
+
+        orderItems.push({
+          productId: product.id,
+          name: product.name,
+          price: product.price,
+          quantity: item.quantity,
+          color: item.color ?? null,
+          size: item.size ?? null,
+        })
+      }
+
+      const total = subtotal + shipping
+
+      return tx.order.create({
+        data: {
+          code: `SM-${randomUUID().slice(0, 8).toUpperCase()}`,
+          userId: user.id,
+          status: OrderStatus.PENDING,
+          paymentStatus: PaymentStatus.PENDING,
+          subtotal,
+          shipping,
+          total,
+          customerName: user.name,
+          customerEmail: user.email,
+          customerPhone: user.phone,
+          shippingAddress: data.shippingAddress
+            ? (data.shippingAddress as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
           items: {
-            include: {
-              product: {
-                include: {
-                  images: true,
-                },
-              },
-            },
+            create: orderItems,
           },
         },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      })
-    }
-  
-    // Administrador consulta todos os pedidos
-    async findAll() {
-      return this.prisma.order.findMany({
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-              phone: true,
-            },
-          },
-          items: {
-            include: {
-              product: {
-                include: {
-                  images: true,
-                },
-              },
-            },
-          },
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      })
-    }
-  
-    // Buscar pedido específico
-    async findOne(id: string, userId: string, isAdmin: boolean) {
-      const order = await this.prisma.order.findUnique({
-        where: { id },
         include: {
           items: true,
         },
       })
-  
+    })
+  }
+
+  // Cliente consulta somente seus próprios pedidos
+  async findMine(userId: string) {
+    return this.prisma.order.findMany({
+      where: { userId },
+      include: {
+        items: {
+          include: {
+            product: {
+              include: {
+                images: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    })
+  }
+
+  // Administrador consulta todos os pedidos
+  async findAll() {
+    return this.prisma.order.findMany({
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            phone: true,
+          },
+        },
+        items: {
+          include: {
+            product: {
+              include: {
+                images: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    })
+  }
+
+  // Buscar pedido específico
+  async findOne(id: string, userId: string, isAdmin: boolean) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: true,
+      },
+    })
+
+    if (!order) {
+      throw new NotFoundException('Pedido não encontrado.')
+    }
+
+    if (!isAdmin && order.userId !== userId) {
+      throw new ForbiddenException('Você não tem acesso a este pedido.')
+    }
+
+    return order
+  }
+
+  // Atualizar status e devolver estoque quando cancelar
+  async updateStatus(id: string, status: OrderStatus) {
+    if (!Object.values(OrderStatus).includes(status)) {
+      throw new BadRequestException('Status de pedido inválido.')
+    }
+
+    return this.prisma.$transaction(async tx => {
+      const order = await tx.order.findUnique({
+        where: { id },
+        include: { items: true },
+      })
+
       if (!order) {
         throw new NotFoundException('Pedido não encontrado.')
       }
-  
-      if (!isAdmin && order.userId !== userId) {
-        throw new ForbiddenException('Você não tem acesso a este pedido.')
+
+      if (
+        order.status === OrderStatus.CANCELLED &&
+        status !== OrderStatus.CANCELLED
+      ) {
+        throw new BadRequestException(
+          'Um pedido cancelado não pode ser reaberto por esta operação.'
+        )
       }
-  
-      return order
+
+      if (
+        status === OrderStatus.CANCELLED &&
+        order.status !== OrderStatus.CANCELLED
+      ) {
+        for (const item of order.items) {
+          if (!item.color || !item.size) {
+            throw new BadRequestException(
+              'Não foi possível identificar a variação para devolver o estoque.'
+            )
+          }
+
+          await tx.inventory.update({
+            where: {
+              productId_color_size: {
+                productId: item.productId,
+                color: item.color,
+                size: item.size,
+              },
+            },
+            data: {
+              quantity: { increment: item.quantity },
+            },
+          })
+        }
+      }
+
+      return tx.order.update({
+        where: { id },
+        data: { status },
+        include: { items: true },
+      })
+    })
+  }
+
+  // Atualizar situação do pagamento
+  async updatePaymentStatus(id: string, status: PaymentStatus) {
+    if (!Object.values(PaymentStatus).includes(status)) {
+      throw new BadRequestException('Status de pagamento inválido.')
     }
-  
-    // Atualizar status e devolver estoque quando cancelar
-    async updateStatus(id: string, status: OrderStatus) {
-      if (!Object.values(OrderStatus).includes(status)) {
-        throw new BadRequestException('Status de pedido inválido.')
+
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+    })
+
+    if (!order) {
+      throw new NotFoundException('Pedido não encontrado.')
+    }
+
+    if (order.status === OrderStatus.CANCELLED && status === PaymentStatus.PAID) {
+      throw new BadRequestException(
+        'Não é possível marcar como pago um pedido cancelado.'
+      )
+    }
+
+    return this.prisma.order.update({
+      where: { id },
+      data: { paymentStatus: status },
+    })
+  }
+
+  // Excluir pedido (administrador)
+  async remove(id: string) {
+    return this.prisma.$transaction(async tx => {
+      const order = await tx.order.findUnique({
+        where: { id },
+        include: { items: true },
+      })
+
+      if (!order) {
+        throw new NotFoundException('Pedido não encontrado.')
       }
-  
-      return this.prisma.$transaction(async tx => {
-        const order = await tx.order.findUnique({
-          where: { id },
-          include: { items: true },
-        })
-  
-        if (!order) {
-          throw new NotFoundException('Pedido não encontrado.')
-        }
-  
-        if (
-          order.status === OrderStatus.CANCELLED &&
-          status !== OrderStatus.CANCELLED
-        ) {
-          throw new BadRequestException(
-            'Um pedido cancelado não pode ser reaberto por esta operação.'
-          )
-        }
-  
-        if (
-          status === OrderStatus.CANCELLED &&
-          order.status !== OrderStatus.CANCELLED
-        ) {
-          for (const item of order.items) {
-            if (!item.color || !item.size) {
-              throw new BadRequestException(
-                'Não foi possível identificar a variação para devolver o estoque.'
-              )
-            }
-  
-            await tx.inventory.update({
+
+      // Se o pedido não estava cancelado, devolve os itens ao estoque antes de excluir
+      if (order.status !== OrderStatus.CANCELLED) {
+        for (const item of order.items) {
+          if (item.color && item.size) {
+            await tx.inventory.updateMany({
               where: {
-                productId_color_size: {
-                  productId: item.productId,
-                  color: item.color,
-                  size: item.size,
-                },
+                productId: item.productId,
+                color: item.color,
+                size: item.size,
               },
               data: {
                 quantity: { increment: item.quantity },
@@ -282,39 +344,15 @@ import {
             })
           }
         }
-  
-        return tx.order.update({
-          where: { id },
-          data: { status },
-          include: { items: true },
-        })
-      })
-    }
-  
-    // Atualizar situação do pagamento
-    async updatePaymentStatus(id: string, status: PaymentStatus) {
-      if (!Object.values(PaymentStatus).includes(status)) {
-        throw new BadRequestException('Status de pagamento inválido.')
       }
-  
-      const order = await this.prisma.order.findUnique({
+
+      await tx.orderItem.deleteMany({
+        where: { orderId: id },
+      })
+
+      return tx.order.delete({
         where: { id },
       })
-  
-      if (!order) {
-        throw new NotFoundException('Pedido não encontrado.')
-      }
-  
-      if (order.status === OrderStatus.CANCELLED && status === PaymentStatus.PAID) {
-        throw new BadRequestException(
-          'Não é possível marcar como pago um pedido cancelado.'
-        )
-      }
-  
-      return this.prisma.order.update({
-        where: { id },
-        data: { paymentStatus: status },
-      })
-    }
+    })
   }
-  
+}
