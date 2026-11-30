@@ -1,4 +1,3 @@
-
 import {
   Controller,
   Post,
@@ -7,14 +6,13 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
-
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger'
 import { AuthGuard } from '@nestjs/passport'
-
 import { AuthService } from './auth.service'
-
 import { RegisterDto } from './dto/register.dto'
 import { LoginDto } from './dto/login.dto'
+import { ForgotPasswordDto } from './dto/forgot-password.dto'
+import { ResetPasswordDto } from './dto/reset-password.dto'
 
 type AuthenticatedRequest = {
   user: {
@@ -50,5 +48,17 @@ export class AuthController {
   @ApiOperation({ summary: 'Consultar usuário autenticado' })
   getProfile(@Req() req: AuthenticatedRequest) {
     return this.authService.getProfile(req.user.sub)
+  }
+
+  @Post('forgot-password')
+  @ApiOperation({ summary: 'Solicitar recuperação de senha por e-mail' })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto.email)
+  }
+
+  @Post('reset-password')
+  @ApiOperation({ summary: 'Redefinir senha com token' })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto.token, dto.newPassword)
   }
 }

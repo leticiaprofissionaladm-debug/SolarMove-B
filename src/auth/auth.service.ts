@@ -3,24 +3,43 @@ import {
   ConflictException,
   UnauthorizedException,
   NotFoundException,
+  BadRequestException,
+  Logger,
 } from '@nestjs/common'
-
 import { JwtService } from '@nestjs/jwt'
+import * as crypto from 'crypto'
+import * as bcrypt from 'bcrypt'
+import * as nodemailer from 'nodemailer'
 import { PrismaService } from '../prisma/prisma.service'
 import { RegisterDto } from './dto/register.dto'
 import { LoginDto } from './dto/login.dto'
-import * as bcrypt from 'bcrypt'
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name)
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
   ) {}
 
+  private createMailer() {
+    const port = Number(process.env.MAIL_PORT || 587)
+    return nodemailer.createTransport({
+      host: process.env.MAIL_HOST,
+      port,
+      secure: port === 465,
+      auth: {
+        user: process.env.MAIL_USER,
+        pass: process.env.MAIL_PASS,
+      },
+    })
+  }
+
   async register(dto: RegisterDto) {
+    const cleanEmail = dto.email.trim().toLowerCase()
     const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+      where: { email: cleanEmail },
     })
 
     if (existingUser) {
@@ -31,8 +50,8 @@ export class AuthService {
 
     const user = await this.prisma.user.create({
       data: {
-        name: dto.name,
-        email: dto.email,
+        name: dto.name.trim(),
+        email: cleanEmail,
         password: hashedPassword,
         phone: dto.phone,
         role: 'CUSTOMER',
@@ -53,8 +72,9 @@ export class AuthService {
   }
 
   async registerAdmin(dto: RegisterDto) {
+    const cleanEmail = dto.email.trim().toLowerCase()
     const existingUser = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+      where: { email: cleanEmail },
     })
 
     if (existingUser) {
@@ -65,8 +85,8 @@ export class AuthService {
 
     const user = await this.prisma.user.create({
       data: {
-        name: dto.name,
-        email: dto.email,
+        name: dto.name.trim(),
+        email: cleanEmail,
         password: hashedPassword,
         phone: dto.phone,
         role: 'ADMIN',
@@ -87,8 +107,9 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
+    const cleanEmail = dto.email.trim().toLowerCase()
     const user = await this.prisma.user.findUnique({
-      where: { email: dto.email },
+      where: { email: cleanEmail },
     })
 
     if (!user || !user.active) {
@@ -117,7 +138,6 @@ export class AuthService {
     }
   }
 
-  // Recuperar dados do usuário autenticado
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -138,6 +158,104 @@ export class AuthService {
     const { active, ...profile } = user
 
     return profile
+  }
+
+  async forgotPassword(email: string) {
+    const cleanEmail = email.trim().toLowerCase()
+    const genericResponse = {
+      message:
+        'Se este e-mail estiver cadastrado, enviaremos um link para redefinir sua senha.',
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: cleanEmail },
+    })
+
+    if (!user || !user.active) {
+      return genericResponse
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex')
+    const tokenHash = crypto
+      .createHash('sha256')
+      .update(rawToken)
+      .digest('hex')
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetPasswordToken: tokenHash,
+        resetPasswordExpires: expiresAt,
+      },
+    })
+
+    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:5173'
+    const resetLink = `${baseUrl}/reset-password?token=${rawToken}`
+
+    if (process.env.MAIL_HOST && process.env.MAIL_USER && process.env.MAIL_PASS) {
+      try {
+        const transporter = this.createMailer()
+        await transporter.sendMail({
+          from: process.env.MAIL_FROM || process.env.MAIL_USER,
+          to: user.email,
+          subject: 'Recuperação de senha — Solar Move',
+          html: `
+            <p>Olá, ${user.name}.</p>
+            <p>Recebemos uma solicitação para redefinir a senha da sua conta.</p>
+            <p><a href="${resetLink}">Clique aqui para criar uma nova senha</a></p>
+            <p>Este link expira em 15 minutos. Se você não solicitou, ignore este e-mail.</p>
+          `,
+        })
+      } catch (error) {
+        this.logger.error(
+          `Falha ao enviar e-mail de recuperação para ${user.email}`,
+          error instanceof Error ? error.stack : String(error),
+        )
+      }
+    } else {
+      this.logger.log(`[DEV] Link de redefinição para ${user.email}: ${resetLink}`)
+    }
+
+    return genericResponse
+  }
+
+  async resetPassword(token: string, newPassword: string) {
+    const cleanToken = token?.trim()
+    if (!cleanToken) {
+      throw new BadRequestException('Token inválido ou expirado.')
+    }
+
+    const tokenHash = crypto
+      .createHash('sha256')
+      .update(cleanToken)
+      .digest('hex')
+
+    const user = await this.prisma.user.findFirst({
+      where: {
+        resetPasswordToken: tokenHash,
+        resetPasswordExpires: { gt: new Date() },
+      },
+    })
+
+    if (!user) {
+      throw new BadRequestException('Link inválido ou expirado.')
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 12)
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        password: hashedPassword,
+        resetPasswordToken: null,
+        resetPasswordExpires: null,
+      },
+    })
+
+    return {
+      message: 'Senha redefinida com sucesso. Você já pode fazer login.',
+    }
   }
 
   private generateToken(user: {

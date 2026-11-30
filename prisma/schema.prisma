@@ -28,6 +28,19 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum FinanceType {
+  ENTRY
+  EXIT
+}
+
+enum FinanceCategory {
+  SALE
+  MERCHANDISE
+  PACKAGING
+  SHIPPING
+  OTHER
+}
+
 model User {
   id       String   @id @default(cuid())
   name     String
@@ -36,6 +49,9 @@ model User {
   phone    String?
   role     UserRole @default(CUSTOMER)
   active   Boolean  @default(true)
+
+  resetPasswordToken   String?   @unique
+  resetPasswordExpires DateTime?
 
   addresses Address[]
   orders    Order[]
@@ -199,18 +215,6 @@ model OrderItem {
   product Product @relation(fields: [productId], references: [id])
 
   createdAt DateTime @default(now())
-}
-enum FinanceType {
-  ENTRY
-  EXIT
-}
-
-enum FinanceCategory {
-  SALE
-  MERCHANDISE
-  PACKAGING
-  SHIPPING
-  OTHER
 }
 
 model FinancialEntry {
