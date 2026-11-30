@@ -200,3 +200,27 @@ model OrderItem {
 
   createdAt DateTime @default(now())
 }
+enum FinanceType {
+  ENTRY
+  EXIT
+}
+
+enum FinanceCategory {
+  SALE
+  MERCHANDISE
+  PACKAGING
+  SHIPPING
+  OTHER
+}
+
+model FinancialEntry {
+  id          String          @id @default(cuid())
+  type        FinanceType
+  category    FinanceCategory
+  description String
+  amount      Decimal         @db.Decimal(10, 2)
+  entryDate   DateTime        @default(now())
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

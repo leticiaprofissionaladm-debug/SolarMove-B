@@ -1,0 +1,13 @@
+-- CreateTable
+CREATE TABLE `FinancialEntry` (
+    `id` VARCHAR(191) NOT NULL,
+    `type` ENUM('ENTRY', 'EXIT') NOT NULL,
+    `category` ENUM('SALE', 'MERCHANDISE', 'PACKAGING', 'SHIPPING', 'OTHER') NOT NULL,
+    `description` VARCHAR(191) NOT NULL,
+    `amount` DECIMAL(10, 2) NOT NULL,
+    `entryDate` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updatedAt` DATETIME(3) NOT NULL,
+
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
