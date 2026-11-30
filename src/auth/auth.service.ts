@@ -40,39 +40,54 @@ export class AuthService {
     user: { name: string; email: string },
     resetLink: string,
   ): Promise<void> {
-    const html = `
+    const htmlContent = `
       <p>Olá, ${user.name}.</p>
       <p>Recebemos uma solicitação para redefinir a senha da sua conta na Solar Move.</p>
       <p><a href="${resetLink}">Clique aqui para criar uma nova senha</a></p>
       <p>Este link expira em 15 minutos. Se você não solicitou, ignore este e-mail.</p>
     `
 
-    if (process.env.RESEND_API_KEY) {
-      const from =
-        process.env.MAIL_FROM?.trim() || 'Solar Move <onboarding@resend.dev>'
+    const brevoApiKey = process.env.BREVO_API_KEY?.trim()
 
-      const response = await fetch('https://api.resend.com/emails', {
+    if (brevoApiKey) {
+      const senderEmail = (
+        process.env.BREVO_SENDER_EMAIL || 'solarmoveoficial@gmail.com'
+      ).trim()
+      const senderName = (
+        process.env.BREVO_SENDER_NAME || 'Solar Move'
+      ).trim()
+
+      const response = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'api-key': brevoApiKey,
           'Content-Type': 'application/json',
+          Accept: 'application/json',
         },
         body: JSON.stringify({
-          from,
-          to: [user.email],
+          sender: {
+            name: senderName,
+            email: senderEmail,
+          },
+          to: [
+            {
+              email: user.email,
+              name: user.name,
+            },
+          ],
           subject: 'Recuperação de senha — Solar Move',
-          html,
+          htmlContent,
         }),
       })
 
       const responseText = await response.text()
 
       if (!response.ok) {
-        throw new Error(`Resend HTTP ${response.status}: ${responseText}`)
+        throw new Error(`Brevo HTTP ${response.status}: ${responseText}`)
       }
 
       this.logger.log(
-        `E-mail de recuperação enviado via Resend para ${user.email} (from: ${from}) — resposta: ${responseText}`,
+        `E-mail de recuperação enviado via Brevo para ${user.email} — resposta: ${responseText}`,
       )
       return
     }
@@ -84,7 +99,7 @@ export class AuthService {
         from,
         to: user.email,
         subject: 'Recuperação de senha — Solar Move',
-        html,
+        html: htmlContent,
       })
       this.logger.log(`E-mail de recuperação enviado via SMTP para ${user.email}`)
       return
