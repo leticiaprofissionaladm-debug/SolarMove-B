@@ -36,6 +36,58 @@ export class AuthService {
     })
   }
 
+  private async sendResetPasswordEmail(
+    user: { name: string; email: string },
+    resetLink: string,
+  ): Promise<void> {
+    const from =
+      process.env.MAIL_FROM ||
+      process.env.MAIL_USER ||
+      'Solar Move <onboarding@resend.dev>'
+
+    const html = `
+      <p>Olá, ${user.name}.</p>
+      <p>Recebemos uma solicitação para redefinir a senha da sua conta na Solar Move.</p>
+      <p><a href="${resetLink}">Clique aqui para criar uma nova senha</a></p>
+      <p>Este link expira em 15 minutos. Se você não solicitou, ignore este e-mail.</p>
+    `
+
+    if (process.env.RESEND_API_KEY) {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: [user.email],
+          subject: 'Recuperação de senha — Solar Move',
+          html,
+        }),
+      })
+
+      if (!response.ok) {
+        const errorBody = await response.text()
+        throw new Error(`Resend HTTP ${response.status}: ${errorBody}`)
+      }
+      return
+    }
+
+    if (process.env.MAIL_HOST && process.env.MAIL_USER && process.env.MAIL_PASS) {
+      const transporter = this.createMailer()
+      await transporter.sendMail({
+        from,
+        to: user.email,
+        subject: 'Recuperação de senha — Solar Move',
+        html,
+      })
+      return
+    }
+
+    this.logger.log(`[DEV] Link de redefinição para ${user.email}: ${resetLink}`)
+  }
+
   async register(dto: RegisterDto) {
     const cleanEmail = dto.email.trim().toLowerCase()
     const existingUser = await this.prisma.user.findUnique({
@@ -190,31 +242,19 @@ export class AuthService {
       },
     })
 
-    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:5173'
+    const baseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(
+      /\/+$/,
+      '',
+    )
     const resetLink = `${baseUrl}/reset-password?token=${rawToken}`
 
-    if (process.env.MAIL_HOST && process.env.MAIL_USER && process.env.MAIL_PASS) {
-      try {
-        const transporter = this.createMailer()
-        await transporter.sendMail({
-          from: process.env.MAIL_FROM || process.env.MAIL_USER,
-          to: user.email,
-          subject: 'Recuperação de senha — Solar Move',
-          html: `
-            <p>Olá, ${user.name}.</p>
-            <p>Recebemos uma solicitação para redefinir a senha da sua conta.</p>
-            <p><a href="${resetLink}">Clique aqui para criar uma nova senha</a></p>
-            <p>Este link expira em 15 minutos. Se você não solicitou, ignore este e-mail.</p>
-          `,
-        })
-      } catch (error) {
-        this.logger.error(
-          `Falha ao enviar e-mail de recuperação para ${user.email}`,
-          error instanceof Error ? error.stack : String(error),
-        )
-      }
-    } else {
-      this.logger.log(`[DEV] Link de redefinição para ${user.email}: ${resetLink}`)
+    try {
+      await this.sendResetPasswordEmail(user, resetLink)
+    } catch (error) {
+      this.logger.error(
+        `Falha ao enviar e-mail de recuperação para ${user.email}`,
+        error instanceof Error ? error.stack : String(error),
+      )
     }
 
     return genericResponse
