@@ -40,11 +40,6 @@ export class AuthService {
     user: { name: string; email: string },
     resetLink: string,
   ): Promise<void> {
-    const from =
-      process.env.MAIL_FROM ||
-      process.env.MAIL_USER ||
-      'Solar Move <onboarding@resend.dev>'
-
     const html = `
       <p>Olá, ${user.name}.</p>
       <p>Recebemos uma solicitação para redefinir a senha da sua conta na Solar Move.</p>
@@ -53,6 +48,9 @@ export class AuthService {
     `
 
     if (process.env.RESEND_API_KEY) {
+      const from =
+        process.env.MAIL_FROM?.trim() || 'Solar Move <onboarding@resend.dev>'
+
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
@@ -67,14 +65,20 @@ export class AuthService {
         }),
       })
 
+      const responseText = await response.text()
+
       if (!response.ok) {
-        const errorBody = await response.text()
-        throw new Error(`Resend HTTP ${response.status}: ${errorBody}`)
+        throw new Error(`Resend HTTP ${response.status}: ${responseText}`)
       }
+
+      this.logger.log(
+        `E-mail de recuperação enviado via Resend para ${user.email} (from: ${from}) — resposta: ${responseText}`,
+      )
       return
     }
 
     if (process.env.MAIL_HOST && process.env.MAIL_USER && process.env.MAIL_PASS) {
+      const from = process.env.MAIL_FROM || process.env.MAIL_USER
       const transporter = this.createMailer()
       await transporter.sendMail({
         from,
@@ -82,6 +86,7 @@ export class AuthService {
         subject: 'Recuperação de senha — Solar Move',
         html,
       })
+      this.logger.log(`E-mail de recuperação enviado via SMTP para ${user.email}`)
       return
     }
 
