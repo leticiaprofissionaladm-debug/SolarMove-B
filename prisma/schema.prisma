@@ -247,3 +247,15 @@ model FinancialEntry {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+model HeroLook {
+  id        String   @id @default(cuid())
+  name      String
+  piece     String
+  imageUrl  String   @db.Text
+  color     String   @default("#9BAA70")
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([position])
+}

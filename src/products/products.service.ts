@@ -344,6 +344,7 @@ export class ProductsService {
     }
 
     return this.prisma.product.update({
+      
       where: { id },
       data: { active: false },
     });

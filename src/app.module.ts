@@ -8,6 +8,7 @@ import { CategoriesModule } from './categories/categories.module';
 import { CartModule } from './carts/carts.module';
 import { UsersModule } from './users/users.module';
 import { FinanceModule } from './finance/finance.module';
+import { HeroLooksModule } from './hero-looks/hero-looks.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { FinanceModule } from './finance/finance.module';
     CartModule,
     UsersModule,
     FinanceModule,
+    HeroLooksModule,
   ],
 })
 export class AppModule {}
