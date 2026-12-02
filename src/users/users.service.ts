@@ -19,7 +19,7 @@ export class UsersService {
   async findAllCustomers() {
     return this.prisma.user.findMany({
       where: {
-        role: 'CUSTOMER', // se quiser listar todas as contas, remova este bloco where
+        role: 'CUSTOMER',
       },
       select: {
         id: true,

@@ -192,6 +192,7 @@ model Order {
   customerName    String
   customerEmail   String
   customerPhone   String?
+  customerCpf     String?
   shippingAddress Json?
 
   user  User        @relation(fields: [userId], references: [id])

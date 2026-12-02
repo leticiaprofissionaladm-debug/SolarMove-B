@@ -24,6 +24,8 @@ type CreateOrderItem = {
 type CreateOrderData = {
   items: CreateOrderItem[]
   shipping?: number
+  cpf?: string
+  customerCpf?: string
   shippingAddress?: Record<string, unknown>
 }
 
@@ -136,6 +138,14 @@ export class OrdersService {
 
       const total = subtotal + shipping
 
+      const addrCpf =
+        typeof data.shippingAddress?.cpf === 'string'
+          ? data.shippingAddress.cpf
+          : undefined
+
+      const rawCpf = data.customerCpf ?? data.cpf ?? addrCpf
+      const cleanCpf = rawCpf ? rawCpf.replace(/\D/g, '').slice(0, 11) : null
+
       return tx.order.create({
         data: {
           code: `SM-${randomUUID().slice(0, 8).toUpperCase()}`,
@@ -148,6 +158,7 @@ export class OrdersService {
           customerName: user.name,
           customerEmail: user.email,
           customerPhone: user.phone,
+          customerCpf: cleanCpf || null,
           shippingAddress: data.shippingAddress
             ? (data.shippingAddress as Prisma.InputJsonValue)
             : Prisma.JsonNull,
@@ -328,7 +339,6 @@ export class OrdersService {
         throw new NotFoundException('Pedido não encontrado.')
       }
 
-      // Se o pedido não estava cancelado, devolve os itens ao estoque antes de excluir
       if (order.status !== OrderStatus.CANCELLED) {
         for (const item of order.items) {
           if (item.color && item.size) {
