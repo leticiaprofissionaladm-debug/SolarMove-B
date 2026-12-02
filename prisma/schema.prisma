@@ -106,6 +106,7 @@ model Product {
   images      ProductImage[]
   colors      ProductColor[]
   inventories Inventory[]
+  reviews     ProductReview[]
   orderItems  OrderItem[]
   cartItems   CartItem[]
 
@@ -150,6 +151,21 @@ model Inventory {
   updatedAt DateTime @updatedAt
 
   @@unique([productId, color, size])
+}
+
+model ProductReview {
+  id        String  @id @default(cuid())
+  productId String
+  userId    String?
+  name      String
+  rating    Int
+  text      String  @db.Text
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([productId])
 }
 
 model Cart {

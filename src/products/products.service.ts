@@ -1,4 +1,3 @@
-
 import {
   Injectable,
   NotFoundException,
@@ -8,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { CreateProductReviewDto } from './dto/create-product-review.dto';
 
 @Injectable()
 export class ProductsService {
@@ -28,6 +28,11 @@ export class ProductsService {
         },
         colors: true,
         inventories: true,
+        reviews: {
+          orderBy: {
+            createdAt: 'desc',
+          },
+        },
       },
       orderBy: {
         createdAt: 'desc',
@@ -54,10 +59,52 @@ export class ProductsService {
           hex: color.hex,
         })),
         sizes: [...new Set(product.inventories.map(item => item.size))],
-        reviews: [],
+        reviews: product.reviews.map(review => ({
+          id: review.id,
+          name: review.name,
+          rating: review.rating,
+          text: review.text,
+          date: review.createdAt.toLocaleDateString('pt-BR'),
+        })),
         stock,
       };
     });
+  }
+
+  // CRIAR AVALIAÇÃO / COMENTÁRIO DO PRODUTO
+  async createReview(
+    productId: string,
+    dto: CreateProductReviewDto,
+    userId?: string,
+  ) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+    });
+
+    if (!product) {
+      throw new NotFoundException('Produto não encontrado.');
+    }
+
+    const review = await this.prisma.productReview.create({
+      data: {
+        productId,
+        userId: userId ?? null,
+        name: dto.name.trim(),
+        rating: dto.rating,
+        text: dto.text.trim(),
+      },
+    });
+
+    return {
+      message: 'Comentário publicado com sucesso!',
+      review: {
+        id: review.id,
+        name: review.name,
+        rating: review.rating,
+        text: review.text,
+        date: review.createdAt.toLocaleDateString('pt-BR'),
+      },
+    };
   }
 
   // CADASTRAR PRODUTO
@@ -252,5 +299,4 @@ export class ProductsService {
       data: { active: false },
     });
   }
-
 }
