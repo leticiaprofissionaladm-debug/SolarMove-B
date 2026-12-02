@@ -50,7 +50,9 @@ export class OrdersController {
         quantity: number
         color?: string
         size?: string
+        weightKg?: number
       }[]
+      shippingMethod?: 'motoboy' | 'sedex'
       shipping?: number
       shippingAddress?: Record<string, unknown>
     },

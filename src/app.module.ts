@@ -9,6 +9,8 @@ import { CartModule } from './carts/carts.module';
 import { UsersModule } from './users/users.module';
 import { FinanceModule } from './finance/finance.module';
 import { HeroLooksModule } from './hero-looks/hero-looks.module';
+import { ShippingModule } from './shipping/shipping.module';
+
 
 @Module({
   imports: [
@@ -19,6 +21,7 @@ import { HeroLooksModule } from './hero-looks/hero-looks.module';
     AuthModule,
     ProductsModule,
     CategoriesModule,
+    ShippingModule,
     OrdersModule,
     CartModule,
     UsersModule,

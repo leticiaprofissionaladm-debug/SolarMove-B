@@ -13,16 +13,21 @@ import {
 
 import { randomUUID } from 'crypto'
 import { PrismaService } from '../prisma/prisma.service'
+import { ShippingService } from '../shipping/shipping.service'
+
+type ShippingMethod = 'motoboy' | 'sedex'
 
 type CreateOrderItem = {
   productId: string
   quantity: number
   color?: string
   size?: string
+  weightKg?: number
 }
 
 type CreateOrderData = {
   items: CreateOrderItem[]
+  shippingMethod?: ShippingMethod
   shipping?: number
   cpf?: string
   customerCpf?: string
@@ -31,9 +36,20 @@ type CreateOrderData = {
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly shippingService: ShippingService,
+  ) {}
 
-  // Criar pedido e descontar estoque em uma transação
+  private extractCep(shippingAddress?: Record<string, unknown>): string | undefined {
+    if (!shippingAddress) return undefined
+    const raw = shippingAddress.cep ?? shippingAddress.zipCode
+    return typeof raw === 'string' || typeof raw === 'number'
+      ? String(raw)
+      : undefined
+  }
+
+  // Criar pedido, validar/travar frete no servidor e descontar estoque em uma transação
   async create(userId: string, data: CreateOrderData) {
     if (!data.items?.length) {
       throw new BadRequestException('O pedido precisa ter pelo menos um produto.')
@@ -50,10 +66,26 @@ export class OrdersService {
       throw new BadRequestException('Existem itens inválidos no pedido.')
     }
 
-    const shipping = Number(data.shipping ?? 0)
+    const cep = this.extractCep(data.shippingAddress)
+    let shipping = 0
 
-    if (!Number.isFinite(shipping) || shipping < 0) {
-      throw new BadRequestException('Valor de frete inválido.')
+    if (cep) {
+      const method: ShippingMethod = data.shippingMethod ?? 'sedex'
+      const selectedShipping = await this.shippingService.resolveSelectedOption(
+        cep,
+        method,
+        data.items.map(item => ({
+          quantity: item.quantity,
+          weightKg: item.weightKg,
+        })),
+      )
+      shipping = selectedShipping.price
+    } else if (data.shipping !== undefined) {
+      const fallbackShipping = Number(data.shipping)
+      if (!Number.isFinite(fallbackShipping) || fallbackShipping < 0) {
+        throw new BadRequestException('Valor de frete inválido.')
+      }
+      shipping = fallbackShipping
     }
 
     return this.prisma.$transaction(async tx => {
