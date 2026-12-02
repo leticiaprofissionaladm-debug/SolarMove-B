@@ -151,4 +151,72 @@ export class ProductsController {
   removeProduct(@Param('id') id: string) {
     return this.productsService.removeProduct(id);
   }
+  // ENVIAR FOTO DO COMENTÁRIO AO CLOUDINARY (CLIENTE AUTENTICADO)
+  @Post('reviews/upload')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: {
+        fileSize: 5 * 1024 * 1024,
+      },
+      fileFilter: (req, file, callback) => {
+        if (!file.mimetype.startsWith('image/')) {
+          return callback(
+            new BadRequestException('Envie somente arquivos de imagem.'),
+            false,
+          );
+        }
+        callback(null, true);
+      },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  async uploadReviewImage(@UploadedFile() file: Express.Multer.File) {
+    if (!file) {
+      throw new BadRequestException('Selecione uma imagem.');
+    }
+
+    const imageUrl = await this.cloudinaryService.uploadImage(file);
+    return {
+      message: 'Foto enviada com sucesso!',
+      url: imageUrl,
+    };
+  }
+
+  // EXCLUIR AVALIAÇÃO / COMENTÁRIO (DONO OU ADMIN)
+  @Delete(':id/reviews/:reviewId')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  removeReview(
+    @Param('id') productId: string,
+    @Param('reviewId') reviewId: string,
+    @Req()
+    req: {
+      user?: {
+        userId?: string;
+        id?: string;
+        sub?: string;
+        role?: string;
+      };
+    },
+  ) {
+    const userId = req.user?.userId ?? req.user?.id ?? req.user?.sub;
+    const role = req.user?.role;
+    return this.productsService.removeReview(
+      productId,
+      reviewId,
+      userId,
+      role,
+    );
+  }
 }

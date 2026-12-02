@@ -23,5 +23,9 @@ import {
   
     @IsOptional()
     @IsString()
+    imageUrl?: string;
+  
+    @IsOptional()
+    @IsString()
     date?: string;
   }

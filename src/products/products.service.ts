@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
@@ -61,9 +62,11 @@ export class ProductsService {
         sizes: [...new Set(product.inventories.map(item => item.size))],
         reviews: product.reviews.map(review => ({
           id: review.id,
+          userId: review.userId,
           name: review.name,
           rating: review.rating,
           text: review.text,
+          imageUrl: review.imageUrl ?? undefined,
           date: review.createdAt.toLocaleDateString('pt-BR'),
         })),
         stock,
@@ -85,6 +88,18 @@ export class ProductsService {
       throw new NotFoundException('Produto não encontrado.');
     }
 
+    if (userId) {
+      const alreadyReviewed = await this.prisma.productReview.findFirst({
+        where: { productId, userId },
+      });
+
+      if (alreadyReviewed) {
+        throw new ConflictException(
+          'Você já publicou uma avaliação para este produto.',
+        );
+      }
+    }
+
     const review = await this.prisma.productReview.create({
       data: {
         productId,
@@ -92,6 +107,7 @@ export class ProductsService {
         name: dto.name.trim(),
         rating: dto.rating,
         text: dto.text.trim(),
+        imageUrl: dto.imageUrl ?? null,
       },
     });
 
@@ -99,12 +115,45 @@ export class ProductsService {
       message: 'Comentário publicado com sucesso!',
       review: {
         id: review.id,
+        userId: review.userId,
         name: review.name,
         rating: review.rating,
         text: review.text,
+        imageUrl: review.imageUrl ?? undefined,
         date: review.createdAt.toLocaleDateString('pt-BR'),
       },
     };
+  }
+
+  // EXCLUIR AVALIAÇÃO / COMENTÁRIO (DONO OU ADMIN)
+  async removeReview(
+    productId: string,
+    reviewId: string,
+    userId?: string,
+    role?: string,
+  ) {
+    const review = await this.prisma.productReview.findFirst({
+      where: { id: reviewId, productId },
+    });
+
+    if (!review) {
+      throw new NotFoundException('Comentário não encontrado.');
+    }
+
+    const isAdmin = role === 'ADMIN';
+    const isOwner = Boolean(userId && review.userId === userId);
+
+    if (!isAdmin && !isOwner) {
+      throw new ForbiddenException(
+        'Você não tem permissão para excluir este comentário.',
+      );
+    }
+
+    await this.prisma.productReview.delete({
+      where: { id: reviewId },
+    });
+
+    return { message: 'Comentário excluído com sucesso!' };
   }
 
   // CADASTRAR PRODUTO

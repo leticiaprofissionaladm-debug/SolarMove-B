@@ -160,11 +160,13 @@ model ProductReview {
   name      String
   rating    Int
   text      String  @db.Text
+  imageUrl  String? @db.Text
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 
+  @@unique([productId, userId])
   @@index([productId])
 }
 
