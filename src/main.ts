@@ -22,6 +22,7 @@ async function bootstrap() {
   const allowedOrigins = [
     'http://localhost:5173',
     'http://localhost:5174',
+   'http://localhost:4173',
     'https://solarmove-f.onrender.com',
     ...(process.env.FRONTEND_URL ? [normalizeOrigin(process.env.FRONTEND_URL)] : []),
   ];
