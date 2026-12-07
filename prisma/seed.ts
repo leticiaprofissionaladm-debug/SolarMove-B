@@ -1,4 +1,3 @@
-
 import { PrismaClient, Prisma, UserRole } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 
@@ -53,17 +52,31 @@ async function main() {
   const categories: Record<string, string> = {}
 
   for (const category of categoriesData) {
-    const saved = await prisma.category.upsert({
-      where: { slug: category.slug },
-      update: {
+    const existingByName = await prisma.category.findFirst({
+      where: {
         name: category.name,
-        active: true,
-      },
-      create: {
-        ...category,
-        active: true,
       },
     })
+
+    const saved = existingByName
+      ? await prisma.category.update({
+          where: { id: existingByName.id },
+          data: {
+            name: category.name,
+            active: true,
+          },
+        })
+      : await prisma.category.upsert({
+          where: { slug: category.slug },
+          update: {
+            name: category.name,
+            active: true,
+          },
+          create: {
+            ...category,
+            active: true,
+          },
+        })
 
     categories[category.slug] = saved.id
   }

@@ -56,6 +56,7 @@ model User {
   addresses Address[]
   orders    Order[]
   cart      Cart?
+  reviews   ProductReview[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -139,18 +140,22 @@ model ProductColor {
 }
 
 model Inventory {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   productId String
+  sku       String? @unique
   color     String
   size      String
-  quantity  Int    @default(0)
+  quantity  Int     @default(0)
 
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([productId, color, size])
+  @@index([productId])
 }
 
 model ProductReview {
@@ -163,11 +168,13 @@ model ProductReview {
   imageUrl  String? @db.Text
 
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
 
   @@unique([productId, userId])
   @@index([productId])
+  @@index([userId])
 }
 
 model Cart {
@@ -182,20 +189,23 @@ model Cart {
 }
 
 model CartItem {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   cartId    String
   productId String
+  variantId String?
   quantity  Int
   color     String
   size      String
 
-  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [productId], references: [id])
+  cart    Cart       @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product    @relation(fields: [productId], references: [id])
+  variant Inventory? @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([cartId, productId, color, size])
+  @@index([variantId])
 }
 
 model Order {
@@ -213,8 +223,9 @@ model Order {
   customerCpf     String?
   shippingAddress Json?
 
-  user  User        @relation(fields: [userId], references: [id])
-  items OrderItem[]
+  user             User             @relation(fields: [userId], references: [id])
+  items            OrderItem[]
+  financialEntries FinancialEntry[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -224,16 +235,20 @@ model OrderItem {
   id        String  @id @default(cuid())
   orderId   String
   productId String
+  variantId String?
   name      String
   price     Decimal @db.Decimal(10, 2)
   quantity  Int
   color     String?
   size      String?
 
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [productId], references: [id])
+  order   Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product    @relation(fields: [productId], references: [id])
+  variant Inventory? @relation(fields: [variantId], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
+
+  @@index([variantId])
 }
 
 model FinancialEntry {
@@ -243,10 +258,16 @@ model FinancialEntry {
   description String
   amount      Decimal         @db.Decimal(10, 2)
   entryDate   DateTime        @default(now())
+  orderId     String?
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([orderId])
 }
+
 model HeroLook {
   id        String   @id @default(cuid())
   name      String

@@ -14,6 +14,21 @@ import { CreateProductReviewDto } from './dto/create-product-review.dto';
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private buildSku(slug: string, color: string, size: string, providedSku?: string) {
+    const cleanProvided = providedSku?.trim();
+    if (cleanProvided) return cleanProvided;
+
+    const norm = (value: string) =>
+      value
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '');
+
+    return `${norm(slug)}-${norm(color)}-${norm(size)}`;
+  }
+
   // LISTAR PRODUTOS
   async findAll() {
     const products = await this.prisma.product.findMany({
@@ -60,6 +75,13 @@ export class ProductsService {
           hex: color.hex,
         })),
         sizes: [...new Set(product.inventories.map(item => item.size))],
+        inventories: product.inventories.map(inv => ({
+          id: inv.id,
+          sku: inv.sku,
+          color: inv.color,
+          size: inv.size,
+          quantity: inv.quantity,
+        })),
         reviews: product.reviews.map(review => ({
           id: review.id,
           userId: review.userId,
@@ -205,6 +227,12 @@ export class ProductsService {
             color: item.color,
             size: item.size,
             quantity: item.quantity,
+            sku: this.buildSku(
+              dto.slug,
+              item.color,
+              item.size,
+              (item as { sku?: string }).sku,
+            ),
           })),
         },
       },
@@ -256,6 +284,8 @@ export class ProductsService {
         );
       }
     }
+
+    const targetSlug = dto.slug ?? existingProduct.slug;
 
     return this.prisma.$transaction(async tx => {
       const product = await tx.product.update({
@@ -310,18 +340,33 @@ export class ProductsService {
       }
 
       if (dto.inventories !== undefined) {
-        await tx.inventory.deleteMany({
-          where: { productId: id },
-        });
+        for (const item of dto.inventories) {
+          const sku = this.buildSku(
+            targetSlug,
+            item.color,
+            item.size,
+            (item as { sku?: string }).sku,
+          );
 
-        if (dto.inventories.length) {
-          await tx.inventory.createMany({
-            data: dto.inventories.map(item => ({
+          await tx.inventory.upsert({
+            where: {
+              productId_color_size: {
+                productId: id,
+                color: item.color,
+                size: item.size,
+              },
+            },
+            update: {
+              quantity: item.quantity,
+              sku,
+            },
+            create: {
+              productId: id,
               color: item.color,
               size: item.size,
               quantity: item.quantity,
-              productId: id,
-            })),
+              sku,
+            },
           });
         }
       }
@@ -344,7 +389,6 @@ export class ProductsService {
     }
 
     return this.prisma.product.update({
-      
       where: { id },
       data: { active: false },
     });

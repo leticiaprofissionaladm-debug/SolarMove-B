@@ -20,6 +20,7 @@ export interface CreateFinanceEntryInput {
   description: string;
   amount: number;
   date?: string;
+  orderId?: string | null;
 }
 
 const typeToPrisma: Record<UiFinanceType, FinanceType> = {
@@ -59,6 +60,7 @@ export class FinanceService {
     description: string;
     amount: Prisma.Decimal;
     entryDate: Date;
+    orderId?: string | null;
   }) {
     return {
       id: entry.id,
@@ -67,6 +69,7 @@ export class FinanceService {
       description: entry.description,
       amount: Number(entry.amount),
       date: entry.entryDate.toISOString().slice(0, 10),
+      orderId: entry.orderId ?? null,
     };
   }
 
@@ -97,6 +100,20 @@ export class FinanceService {
       throw new BadRequestException('Informe um valor maior que zero.');
     }
 
+    let validOrderId: string | null = null;
+    if (dto.orderId && dto.orderId.trim()) {
+      const cleanOrderId = dto.orderId.trim();
+      const order = await this.prisma.order.findUnique({
+        where: { id: cleanOrderId },
+      });
+
+      if (!order) {
+        throw new NotFoundException('Pedido vinculado não encontrado.');
+      }
+
+      validOrderId = order.id;
+    }
+
     const parsedDate =
       dto.date && /^\d{4}-\d{2}-\d{2}$/.test(dto.date)
         ? new Date(`${dto.date}T12:00:00.000Z`)
@@ -109,6 +126,7 @@ export class FinanceService {
         description: dto.description.trim(),
         amount: new Prisma.Decimal(numericAmount.toFixed(2)),
         entryDate: parsedDate,
+        orderId: validOrderId,
       },
     });
 
