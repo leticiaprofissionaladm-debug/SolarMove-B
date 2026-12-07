@@ -67,7 +67,7 @@ export class OrdersService {
     }
 
     const cep = this.extractCep(data.shippingAddress)
-    let shipping = 0
+    let shippingDecimal = new Prisma.Decimal(0)
 
     if (cep) {
       const method: ShippingMethod = data.shippingMethod ?? 'sedex'
@@ -79,13 +79,13 @@ export class OrdersService {
           weightKg: item.weightKg,
         })),
       )
-      shipping = selectedShipping.price
+      shippingDecimal = new Prisma.Decimal(selectedShipping.price)
     } else if (data.shipping !== undefined) {
       const fallbackShipping = Number(data.shipping)
       if (!Number.isFinite(fallbackShipping) || fallbackShipping < 0) {
         throw new BadRequestException('Valor de frete inválido.')
       }
-      shipping = fallbackShipping
+      shippingDecimal = new Prisma.Decimal(fallbackShipping)
     }
 
     return this.prisma.$transaction(async tx => {
@@ -97,10 +97,11 @@ export class OrdersService {
         throw new NotFoundException('Cliente não encontrado ou inativo.')
       }
 
-      let subtotal = 0
+      let subtotalDecimal = new Prisma.Decimal(0)
 
       const orderItems: {
         productId: string
+        variantId: string
         name: string
         price: Prisma.Decimal
         quantity: number
@@ -154,12 +155,12 @@ export class OrdersService {
           )
         }
 
-        const price = Number(product.price)
-
-        subtotal += price * item.quantity
+        const itemTotal = product.price.mul(item.quantity)
+        subtotalDecimal = subtotalDecimal.add(itemTotal)
 
         orderItems.push({
           productId: product.id,
+          variantId: inventory.id,
           name: product.name,
           price: product.price,
           quantity: item.quantity,
@@ -168,7 +169,7 @@ export class OrdersService {
         })
       }
 
-      const total = subtotal + shipping
+      const totalDecimal = subtotalDecimal.add(shippingDecimal)
 
       const addrCpf =
         typeof data.shippingAddress?.cpf === 'string'
@@ -184,9 +185,9 @@ export class OrdersService {
           userId: user.id,
           status: OrderStatus.PENDING,
           paymentStatus: PaymentStatus.PENDING,
-          subtotal,
-          shipping,
-          total,
+          subtotal: subtotalDecimal,
+          shipping: shippingDecimal,
+          total: totalDecimal,
           customerName: user.name,
           customerEmail: user.email,
           customerPhone: user.phone,
@@ -199,7 +200,11 @@ export class OrdersService {
           },
         },
         include: {
-          items: true,
+          items: {
+            include: {
+              variant: true,
+            },
+          },
         },
       })
     })
@@ -212,6 +217,7 @@ export class OrdersService {
       include: {
         items: {
           include: {
+            variant: true,
             product: {
               include: {
                 images: true,
@@ -240,6 +246,7 @@ export class OrdersService {
         },
         items: {
           include: {
+            variant: true,
             product: {
               include: {
                 images: true,
@@ -259,7 +266,11 @@ export class OrdersService {
     const order = await this.prisma.order.findUnique({
       where: { id },
       include: {
-        items: true,
+        items: {
+          include: {
+            variant: true,
+          },
+        },
       },
     })
 
@@ -304,31 +315,46 @@ export class OrdersService {
         order.status !== OrderStatus.CANCELLED
       ) {
         for (const item of order.items) {
-          if (!item.color || !item.size) {
-            throw new BadRequestException(
-              'Não foi possível identificar a variação para devolver o estoque.'
-            )
-          }
-
-          await tx.inventory.update({
-            where: {
-              productId_color_size: {
-                productId: item.productId,
-                color: item.color,
-                size: item.size,
+          if (item.variantId) {
+            await tx.inventory.update({
+              where: { id: item.variantId },
+              data: {
+                quantity: { increment: item.quantity },
               },
-            },
-            data: {
-              quantity: { increment: item.quantity },
-            },
-          })
+            })
+          } else {
+            if (!item.color || !item.size) {
+              throw new BadRequestException(
+                'Não foi possível identificar a variação para devolver o estoque.'
+              )
+            }
+
+            await tx.inventory.update({
+              where: {
+                productId_color_size: {
+                  productId: item.productId,
+                  color: item.color,
+                  size: item.size,
+                },
+              },
+              data: {
+                quantity: { increment: item.quantity },
+              },
+            })
+          }
         }
       }
 
       return tx.order.update({
         where: { id },
         data: { status },
-        include: { items: true },
+        include: {
+          items: {
+            include: {
+              variant: true,
+            },
+          },
+        },
       })
     })
   }
@@ -373,7 +399,14 @@ export class OrdersService {
 
       if (order.status !== OrderStatus.CANCELLED) {
         for (const item of order.items) {
-          if (item.color && item.size) {
+          if (item.variantId) {
+            await tx.inventory.updateMany({
+              where: { id: item.variantId },
+              data: {
+                quantity: { increment: item.quantity },
+              },
+            })
+          } else if (item.color && item.size) {
             await tx.inventory.updateMany({
               where: {
                 productId: item.productId,
