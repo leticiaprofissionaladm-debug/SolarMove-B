@@ -4,6 +4,15 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, FinanceCategory, FinanceType } from '@prisma/client';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+} from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type UiFinanceType = 'entrada' | 'saida';
@@ -14,12 +23,39 @@ export type UiFinanceCategory =
   | 'frete'
   | 'outros';
 
-export interface CreateFinanceEntryInput {
-  type: UiFinanceType;
-  category: UiFinanceCategory;
-  description: string;
-  amount: number;
+const UI_FINANCE_TYPES: UiFinanceType[] = ['entrada', 'saida'];
+const UI_FINANCE_CATEGORIES: UiFinanceCategory[] = [
+  'venda',
+  'mercadoria',
+  'embalagem',
+  'frete',
+  'outros',
+];
+
+export class CreateFinanceEntryInput {
+  @IsIn(UI_FINANCE_TYPES, { message: 'Tipo de movimentação inválido.' })
+  type!: UiFinanceType;
+
+  @IsIn(UI_FINANCE_CATEGORIES, { message: 'Categoria inválida.' })
+  category!: UiFinanceCategory;
+
+  @IsString({ message: 'Informe uma descrição válida.' })
+  @IsNotEmpty({ message: 'Informe uma descrição.' })
+  description!: string;
+
+  @IsNumber({}, { message: 'Informe um valor numérico válido.' })
+  @Min(0.01, { message: 'Informe um valor maior que zero.' })
+  amount!: number;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'A data deve estar no formato YYYY-MM-DD.',
+  })
   date?: string;
+
+  @IsOptional()
+  @IsString()
   orderId?: string | null;
 }
 
@@ -82,6 +118,10 @@ export class FinanceService {
   }
 
   async create(dto: CreateFinanceEntryInput) {
+    if (!dto || typeof dto !== 'object') {
+      throw new BadRequestException('Informe os dados da movimentação financeira.');
+    }
+
     const numericAmount = Number(dto.amount);
 
     if (!dto.type || !typeToPrisma[dto.type]) {

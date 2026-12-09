@@ -24,7 +24,7 @@ type CreateOrderItem = {
 };
 
 type CreateOrderData = {
-  items: CreateOrderItem[];
+  items?: CreateOrderItem[];
   shippingMethod?: ShippingMethod;
   shipping?: number;
   cpf?: string;
@@ -83,9 +83,15 @@ export class OrdersService {
 
   async create(
     userId: string,
-    data: CreateOrderData,
+    data: CreateOrderData | undefined | null,
     rawIdempotencyKey?: string,
   ) {
+    if (!data || typeof data !== 'object') {
+      throw new BadRequestException(
+        'O corpo da requisição deve ser um objeto JSON válido com itens do pedido.',
+      );
+    }
+
     const idempotencyKey = this.normalizeIdempotencyKey(rawIdempotencyKey);
 
     if (idempotencyKey) {
@@ -166,7 +172,7 @@ export class OrdersService {
           size: string | null;
         }[] = [];
 
-        for (const item of data.items) {
+        for (const item of data.items!) {
           const product = await tx.product.findFirst({
             where: {
               id: item.productId,

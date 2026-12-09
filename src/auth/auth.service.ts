@@ -87,7 +87,7 @@ export class AuthService {
       }
 
       this.logger.log(
-        `E-mail de recuperação enviado via Brevo para ${user.email} — resposta: ${responseText}`,
+        `E-mail de recuperação enviado via Brevo para ${user.email} (status ${response.status}).`,
       )
       return
     }
@@ -101,11 +101,13 @@ export class AuthService {
         subject: 'Recuperação de senha — Solar Move',
         html: htmlContent,
       })
-      this.logger.log(`E-mail de recuperação enviado via SMTP para ${user.email}`)
+      this.logger.log(`E-mail de recuperação enviado via SMTP para ${user.email}.`)
       return
     }
 
-    this.logger.log(`[DEV] Link de redefinição para ${user.email}: ${resetLink}`)
+    this.logger.log(
+      `Solicitação de redefinição de senha processada para ${user.email}.`,
+    )
   }
 
   async register(dto: RegisterDto) {
@@ -290,15 +292,22 @@ export class AuthService {
       throw new BadRequestException('Token inválido ou expirado.')
     }
 
+    if (!newPassword || newPassword.trim().length < 6) {
+      throw new BadRequestException(
+        'A nova senha deve ter pelo menos 6 caracteres.',
+      )
+    }
+
     const tokenHash = crypto
       .createHash('sha256')
       .update(cleanToken)
       .digest('hex')
 
+    const now = new Date()
     const user = await this.prisma.user.findFirst({
       where: {
         resetPasswordToken: tokenHash,
-        resetPasswordExpires: { gt: new Date() },
+        resetPasswordExpires: { gt: now },
       },
     })
 
@@ -308,14 +317,22 @@ export class AuthService {
 
     const hashedPassword = await bcrypt.hash(newPassword, 12)
 
-    await this.prisma.user.update({
-      where: { id: user.id },
+    const consumed = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        resetPasswordToken: tokenHash,
+        resetPasswordExpires: { gt: new Date() },
+      },
       data: {
         password: hashedPassword,
         resetPasswordToken: null,
         resetPasswordExpires: null,
       },
     })
+
+    if (consumed.count !== 1) {
+      throw new BadRequestException('Link inválido ou expirado.')
+    }
 
     return {
       message: 'Senha redefinida com sucesso. Você já pode fazer login.',

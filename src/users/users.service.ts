@@ -4,11 +4,23 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
+import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 
-export interface UpdateCustomerDto {
+export class UpdateCustomerDto {
+  @IsOptional()
+  @IsString({ message: 'O nome deve ser um texto.' })
+  @MaxLength(120, { message: 'O nome deve ter no máximo 120 caracteres.' })
   name?: string;
+
+  @IsOptional()
+  @IsEmail({}, { message: 'Informe um e-mail válido.' })
+  @MaxLength(180, { message: 'O e-mail deve ter no máximo 180 caracteres.' })
   email?: string;
+
+  @IsOptional()
+  @IsString({ message: 'O telefone deve ser um texto.' })
+  @MaxLength(30, { message: 'O telefone deve ter no máximo 30 caracteres.' })
   phone?: string | null;
 }
 
@@ -46,6 +58,10 @@ export class UsersService {
   }
 
   async updateCustomer(id: string, dto: UpdateCustomerDto) {
+    if (!dto || typeof dto !== 'object') {
+      throw new BadRequestException('Informe dados válidos para atualização.');
+    }
+
     const existing = await this.prisma.user.findUnique({
       where: { id },
     });
@@ -74,7 +90,7 @@ export class UsersService {
         throw new BadRequestException('Informe um e-mail válido.');
       }
 
-      if (cleanEmail !== existing.email) {
+      if (cleanEmail !== existing.email.trim().toLowerCase()) {
         const emailInUse = await this.prisma.user.findUnique({
           where: { email: cleanEmail },
         });

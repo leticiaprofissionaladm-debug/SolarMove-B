@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -25,7 +26,7 @@ type AuthenticatedRequest = {
 };
 
 type CreateOrderBody = {
-  items: {
+  items?: {
     productId: string;
     quantity: number;
     color?: string;
@@ -52,7 +53,7 @@ export class OrdersController {
     }
   }
 
-  // Cliente cria pedido (com suporte opcional a Idempotency-Key)
+  // Cliente cria pedido (com suporte a Idempotency-Key)
   @Post()
   create(
     @Req() req: AuthenticatedRequest,
@@ -60,6 +61,12 @@ export class OrdersController {
     @Headers('x-idempotency-key') xIdempotencyKey: string | undefined,
     @Body() body: CreateOrderBody,
   ) {
+    if (!body || typeof body !== 'object') {
+      throw new BadRequestException(
+        'O corpo da requisição deve ser um objeto JSON válido com itens do pedido.',
+      );
+    }
+
     const key = (idempotencyKey ?? xIdempotencyKey)?.trim() || undefined;
     return this.ordersService.create(req.user.sub, body, key);
   }
