@@ -227,9 +227,13 @@ export class AuthService {
       throw new NotFoundException('Usuário não encontrado.')
     }
 
-    const { active, ...profile } = user
-
-    return profile
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      role: user.role,
+    }
   }
 
   async forgotPassword(email: string) {

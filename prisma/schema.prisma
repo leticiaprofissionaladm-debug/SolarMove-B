@@ -211,6 +211,7 @@ model CartItem {
 model Order {
   id              String        @id @default(cuid())
   code            String        @unique
+  idempotencyKey  String?
   userId          String
   status          OrderStatus   @default(PENDING)
   paymentStatus   PaymentStatus @default(PENDING)
@@ -229,6 +230,8 @@ model Order {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([userId, idempotencyKey])
 }
 
 model OrderItem {

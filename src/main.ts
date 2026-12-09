@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 
 const normalizeOrigin = (url: string) => url.trim().replace(/\/+$/, '');
@@ -11,6 +12,12 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
 
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+    }),
+  );
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -19,25 +26,48 @@ async function bootstrap() {
     }),
   );
 
-  const allowedOrigins = [
-    'http://localhost:5173',
-    'http://localhost:5174',
-   'http://localhost:4173',
-    'https://solarmove-f.onrender.com',
-        'https://solarmove-b.onrender.com',
-    ...(process.env.FRONTEND_URL ? [normalizeOrigin(process.env.FRONTEND_URL)] : []),
-  ];
+  const isProd = process.env.NODE_ENV === 'production';
+
+  const envOrigins = [
+    ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
+    ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : []),
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean);
+
+  const devOrigins = isProd
+    ? []
+    : [
+        'http://localhost:5173',
+        'http://localhost:5174',
+        'http://localhost:4173',
+        'http://localhost:3000',
+      ];
+
+  const allowedOrigins = Array.from(
+    new Set([
+      ...devOrigins,
+      'https://solarmove-f.onrender.com',
+      'https://solarmove-b.onrender.com',
+      ...envOrigins,
+    ]),
+  );
 
   app.enableCors({
     origin: (origin, callback) => {
       if (!origin || allowedOrigins.includes(normalizeOrigin(origin))) {
         callback(null, true);
       } else {
-        callback(new Error(`Origem não permitida pelo CORS: ${origin}`));
+        callback(null, false);
       }
     },
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'Idempotency-Key',
+      'X-Idempotency-Key',
+    ],
     credentials: true,
   });
 
@@ -50,6 +80,8 @@ async function bootstrap() {
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
+
+  app.enableShutdownHooks();
 
   const port = Number(process.env.PORT) || 3000;
   await app.listen(port);

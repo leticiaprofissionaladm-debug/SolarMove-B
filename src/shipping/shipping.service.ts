@@ -87,9 +87,9 @@ export class ShippingService {
     const prefix = Number(cepDigits.slice(0, 2))
     const extraKg = Math.max(0, Math.ceil((weightKg - 0.5) / 0.5))
 
-    let basePrice = 29.9
-    let deliveryDays = '3 a 6 dias úteis'
-    let regionLabel = 'Demais regiões do Brasil'
+    let basePrice: number
+    let deliveryDays: string
+    let regionLabel: string
 
     // Rio de Janeiro (20000-28999)
     if (prefix >= 20 && prefix <= 28) {
