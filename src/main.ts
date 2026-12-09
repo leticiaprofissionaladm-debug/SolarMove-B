@@ -24,6 +24,7 @@ async function bootstrap() {
     'http://localhost:5174',
    'http://localhost:4173',
     'https://solarmove-f.onrender.com',
+        'https://solarmove-b.onrender.com',
     ...(process.env.FRONTEND_URL ? [normalizeOrigin(process.env.FRONTEND_URL)] : []),
   ];
 
