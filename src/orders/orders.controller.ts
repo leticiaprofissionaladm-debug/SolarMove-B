@@ -16,6 +16,8 @@ import {
   ApiBearerAuth,
   ApiHeader,
   ApiOperation,
+  ApiParam,
+  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
@@ -60,7 +62,6 @@ export class OrdersController {
     }
   }
 
-  // Cliente cria pedido (com suporte obrigatório a Idempotency-Key)
   @Post()
   @ApiOperation({ summary: 'Criar pedido (com Idempotency-Key obrigatória)' })
   @ApiHeader({
@@ -68,6 +69,14 @@ export class OrdersController {
     required: true,
     description: 'Chave única para evitar criação duplicada de pedidos',
   })
+  @ApiResponse({ status: 201, description: 'Pedido criado com sucesso.' })
+  @ApiResponse({
+    status: 400,
+    description: 'Idempotency-Key ausente, payload inválido ou estoque insuficiente.',
+  })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 404, description: 'Produto ou variante não encontrada.' })
+  @ApiResponse({ status: 409, description: 'Conflito de idempotência ou concorrência.' })
   create(
     @Req() req: AuthenticatedRequest,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -90,24 +99,31 @@ export class OrdersController {
     return this.ordersService.create(req.user.sub, body, key);
   }
 
-  // Cliente consulta seus pedidos
   @Get('my')
   @ApiOperation({ summary: 'Listar pedidos do cliente autenticado' })
+  @ApiResponse({ status: 200, description: 'Lista de pedidos do cliente retornada.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
   findMine(@Req() req: AuthenticatedRequest) {
     return this.ordersService.findMine(req.user.sub);
   }
 
-  // Administrador consulta todos os pedidos
   @Get()
-  @ApiOperation({ summary: 'Listar todos os pedidos (visão administrativa)' })
+  @ApiOperation({ summary: 'Listar todos os pedidos (ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Lista completa de pedidos retornada.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
   findAll(@Req() req: AuthenticatedRequest) {
     this.checkAdmin(req);
     return this.ordersService.findAll();
   }
 
-  // Consultar um pedido
   @Get(':id')
-  @ApiOperation({ summary: 'Consultar detalhes de um pedido' })
+  @ApiOperation({ summary: 'Consultar detalhes de um pedido (dono ou ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID do pedido' })
+  @ApiResponse({ status: 200, description: 'Detalhes do pedido retornados.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Pedido pertence a outro cliente.' })
+  @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
   findOne(
     @Param('id') id: string,
     @Req() req: AuthenticatedRequest,
@@ -119,9 +135,14 @@ export class OrdersController {
     );
   }
 
-  // Administrador atualiza o status do pedido
   @Patch(':id/status')
-  @ApiOperation({ summary: 'Atualizar status logístico do pedido' })
+  @ApiOperation({ summary: 'Atualizar status logístico do pedido (ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID do pedido' })
+  @ApiResponse({ status: 200, description: 'Status do pedido atualizado.' })
+  @ApiResponse({ status: 400, description: 'Transição de status inválida.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
+  @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
   updateStatus(
     @Param('id') id: string,
     @Body('status') status: OrderStatus,
@@ -131,9 +152,14 @@ export class OrdersController {
     return this.ordersService.updateStatus(id, status);
   }
 
-  // Administrador atualiza o pagamento
   @Patch(':id/payment')
-  @ApiOperation({ summary: 'Atualizar status de pagamento do pedido' })
+  @ApiOperation({ summary: 'Atualizar status de pagamento do pedido (ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID do pedido' })
+  @ApiResponse({ status: 200, description: 'Status de pagamento atualizado.' })
+  @ApiResponse({ status: 400, description: 'Status de pagamento incompatível.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
+  @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
   updatePaymentStatus(
     @Param('id') id: string,
     @Body('status') status: PaymentStatus,
@@ -143,9 +169,13 @@ export class OrdersController {
     return this.ordersService.updatePaymentStatus(id, status);
   }
 
-  // Administrador exclui um pedido
   @Delete(':id')
-  @ApiOperation({ summary: 'Excluir pedido' })
+  @ApiOperation({ summary: 'Excluir/cancelar pedido preservando histórico (ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID do pedido' })
+  @ApiResponse({ status: 200, description: 'Pedido processado com sucesso.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
+  @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
   remove(
     @Param('id') id: string,
     @Req() req: AuthenticatedRequest,

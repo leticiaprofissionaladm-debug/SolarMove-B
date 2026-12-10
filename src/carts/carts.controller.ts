@@ -11,7 +11,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CartService } from './carts.service';
 
 type AuthenticatedRequest = {
@@ -38,16 +44,20 @@ export class CartController {
     return userId;
   }
 
-  // Consultar carrinho do cliente
   @Get()
   @ApiOperation({ summary: 'Consultar carrinho do cliente autenticado' })
+  @ApiResponse({ status: 200, description: 'Carrinho retornado com sucesso.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
   findMine(@Req() req: AuthenticatedRequest) {
     return this.cartService.findMine(this.getUserId(req));
   }
 
-  // Adicionar produto ao carrinho
   @Post('items')
-  @ApiOperation({ summary: 'Adicionar produto ao carrinho' })
+  @ApiOperation({ summary: 'Adicionar item/variante ao carrinho' })
+  @ApiResponse({ status: 201, description: 'Item adicionado ao carrinho.' })
+  @ApiResponse({ status: 400, description: 'Dados inválidos ou estoque insuficiente.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 404, description: 'Produto ou variante não encontrada.' })
   addItem(
     @Req() req: AuthenticatedRequest,
     @Body()
@@ -64,9 +74,13 @@ export class CartController {
     return this.cartService.addItem(this.getUserId(req), body);
   }
 
-  // Atualizar quantidade
   @Patch('items/:itemId')
   @ApiOperation({ summary: 'Atualizar quantidade de um item do carrinho' })
+  @ApiParam({ name: 'itemId', description: 'ID do item no carrinho' })
+  @ApiResponse({ status: 200, description: 'Quantidade do item atualizada.' })
+  @ApiResponse({ status: 400, description: 'Quantidade inválida ou estoque insuficiente.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 404, description: 'Item do carrinho não encontrado.' })
   updateItem(
     @Req() req: AuthenticatedRequest,
     @Param('itemId') itemId: string,
@@ -79,9 +93,12 @@ export class CartController {
     );
   }
 
-  // Remover produto
   @Delete('items/:itemId')
   @ApiOperation({ summary: 'Remover item do carrinho' })
+  @ApiParam({ name: 'itemId', description: 'ID do item no carrinho' })
+  @ApiResponse({ status: 200, description: 'Item removido do carrinho.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 404, description: 'Item do carrinho não encontrado.' })
   removeItem(
     @Req() req: AuthenticatedRequest,
     @Param('itemId') itemId: string,
@@ -89,9 +106,10 @@ export class CartController {
     return this.cartService.removeItem(this.getUserId(req), itemId);
   }
 
-  // Esvaziar carrinho
   @Delete()
-  @ApiOperation({ summary: 'Esvaziar carrinho do cliente' })
+  @ApiOperation({ summary: 'Esvaziar carrinho do cliente autenticado' })
+  @ApiResponse({ status: 200, description: 'Carrinho esvaziado com sucesso.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
   clear(@Req() req: AuthenticatedRequest) {
     return this.cartService.clear(this.getUserId(req));
   }

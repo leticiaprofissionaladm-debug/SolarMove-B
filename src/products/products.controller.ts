@@ -17,9 +17,12 @@ import { FileInterceptor } from '@nestjs/platform-express';
 
 import {
   ApiBearerAuth,
-  ApiTags,
-  ApiConsumes,
   ApiBody,
+  ApiConsumes,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
 
 import { memoryStorage } from 'multer';
@@ -41,17 +44,18 @@ export class ProductsController {
     private readonly cloudinaryService: CloudinaryService,
   ) {}
 
-  // LISTAR PRODUTOS
   @Get()
+  @ApiOperation({ summary: 'Listar produtos ativos (público)' })
+  @ApiResponse({ status: 200, description: 'Lista de produtos retornada.' })
   findAll() {
     return this.productsService.findAll();
   }
 
-  // ENVIAR IMAGEM AO CLOUDINARY
   @Post('upload')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Enviar imagem de produto ao Cloudinary (ADMIN)' })
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -82,6 +86,10 @@ export class ProductsController {
       },
     },
   })
+  @ApiResponse({ status: 201, description: 'Imagem enviada com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Arquivo ausente, inválido ou maior que 5MB.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
   async uploadProductImage(
     @UploadedFile() file: Express.Multer.File,
   ) {
@@ -98,19 +106,28 @@ export class ProductsController {
     };
   }
 
-  // CADASTRAR PRODUTO
   @Post()
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Cadastrar novo produto (ADMIN)' })
+  @ApiResponse({ status: 201, description: 'Produto cadastrado com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Dados inválidos na requisição.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
   createProduct(@Body() dto: CreateProductDto) {
     return this.productsService.createProduct(dto);
   }
 
-  // CRIAR AVALIAÇÃO / COMENTÁRIO DO PRODUTO
   @Post(':id/reviews')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Criar avaliação/comentário em um produto' })
+  @ApiParam({ name: 'id', description: 'ID do produto' })
+  @ApiResponse({ status: 201, description: 'Avaliação criada com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Dados inválidos ou nota fora de 1 a 5.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 404, description: 'Produto não encontrado.' })
   createReview(
     @Param('id') id: string,
     @Body() dto: CreateProductReviewDto,
@@ -120,11 +137,17 @@ export class ProductsController {
     return this.productsService.createReview(id, dto, userId);
   }
 
-  // EDITAR PRODUTO
   @Put(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Atualizar produto por ID (ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID do produto' })
+  @ApiResponse({ status: 200, description: 'Produto atualizado com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Dados inválidos na requisição.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
+  @ApiResponse({ status: 404, description: 'Produto não encontrado.' })
   updateProduct(
     @Param('id') id: string,
     @Body() dto: UpdateProductDto,
@@ -132,29 +155,38 @@ export class ProductsController {
     return this.productsService.updateProduct(id, dto);
   }
 
-  // ACESSO ADMINISTRATIVO
   @Get('admin')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Verificar acesso administrativo de produtos (ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Acesso administrativo autorizado.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
   getAdminProducts() {
     return {
       message: 'Acesso autorizado para administradores da Solar Move.',
     };
   }
 
-  // EXCLUIR PRODUTO (DESATIVAR)
   @Delete(':id')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
+  @ApiOperation({ summary: 'Desativar/remover produto por ID (ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID do produto' })
+  @ApiResponse({ status: 200, description: 'Produto removido/desativado.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito ao perfil ADMIN.' })
+  @ApiResponse({ status: 404, description: 'Produto não encontrado.' })
   removeProduct(@Param('id') id: string) {
     return this.productsService.removeProduct(id);
   }
-  // ENVIAR FOTO DO COMENTÁRIO AO CLOUDINARY (CLIENTE AUTENTICADO)
+
   @Post('reviews/upload')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Enviar foto de avaliação ao Cloudinary (autenticado)' })
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -181,6 +213,9 @@ export class ProductsController {
       },
     },
   })
+  @ApiResponse({ status: 201, description: 'Foto da avaliação enviada com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Arquivo ausente, inválido ou maior que 5MB.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
   async uploadReviewImage(@UploadedFile() file: Express.Multer.File) {
     if (!file) {
       throw new BadRequestException('Selecione uma imagem.');
@@ -193,10 +228,16 @@ export class ProductsController {
     };
   }
 
-  // EXCLUIR AVALIAÇÃO / COMENTÁRIO (DONO OU ADMIN)
   @Delete(':id/reviews/:reviewId')
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Excluir avaliação de produto (autor ou ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID do produto' })
+  @ApiParam({ name: 'reviewId', description: 'ID da avaliação' })
+  @ApiResponse({ status: 200, description: 'Avaliação removida com sucesso.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Sem permissão para excluir esta avaliação.' })
+  @ApiResponse({ status: 404, description: 'Produto ou avaliação não encontrada.' })
   removeReview(
     @Param('id') productId: string,
     @Param('reviewId') reviewId: string,

@@ -8,7 +8,13 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -23,20 +29,21 @@ export class FinanceController {
   constructor(private readonly financeService: FinanceService) {}
 
   @Get('entries')
-  @ApiOperation({ summary: 'Listar movimentações financeiras' })
-  @ApiResponse({ status: 200, description: 'Lista de movimentações retornada' })
-  @ApiResponse({ status: 401, description: 'Não autenticado' })
-  @ApiResponse({ status: 403, description: 'Acesso restrito a administradores' })
+  @ApiOperation({ summary: 'Listar movimentações financeiras (ADMIN)' })
+  @ApiResponse({ status: 200, description: 'Lista de movimentações retornada.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito a administradores.' })
   findAll() {
     return this.financeService.findAll();
   }
 
   @Post('entries')
-  @ApiOperation({ summary: 'Criar movimentação financeira' })
-  @ApiResponse({ status: 201, description: 'Movimentação criada com sucesso' })
-  @ApiResponse({ status: 400, description: 'Dados inválidos' })
-  @ApiResponse({ status: 401, description: 'Não autenticado' })
-  @ApiResponse({ status: 403, description: 'Acesso restrito a administradores' })
+  @ApiOperation({ summary: 'Criar movimentação financeira (ADMIN)' })
+  @ApiResponse({ status: 201, description: 'Movimentação criada com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Dados inválidos na requisição.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito a administradores.' })
+  @ApiResponse({ status: 404, description: 'Pedido (orderId) não encontrado.' })
   create(@Body() body: CreateFinanceEntryInput) {
     if (!body || typeof body !== 'object') {
       throw new BadRequestException('Informe os dados da movimentação financeira.');
@@ -45,11 +52,12 @@ export class FinanceController {
   }
 
   @Delete('entries/:id')
-  @ApiOperation({ summary: 'Excluir movimentação financeira' })
-  @ApiResponse({ status: 200, description: 'Movimentação removida' })
-  @ApiResponse({ status: 401, description: 'Não autenticado' })
-  @ApiResponse({ status: 403, description: 'Acesso restrito a administradores' })
-  @ApiResponse({ status: 404, description: 'Movimentação não encontrada' })
+  @ApiOperation({ summary: 'Excluir movimentação financeira por ID (ADMIN)' })
+  @ApiParam({ name: 'id', description: 'ID da movimentação financeira' })
+  @ApiResponse({ status: 200, description: 'Movimentação removida com sucesso.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Acesso restrito a administradores.' })
+  @ApiResponse({ status: 404, description: 'Movimentação não encontrada.' })
   remove(@Param('id') id: string) {
     return this.financeService.remove(id);
   }
