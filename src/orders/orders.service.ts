@@ -62,22 +62,33 @@ export class OrdersService {
   ) {}
 
   private extractCep(shippingAddress?: Record<string, unknown>): string | undefined {
-    if (!shippingAddress) return undefined;
+    if (!shippingAddress || typeof shippingAddress !== 'object') return undefined;
     const raw = shippingAddress.cep ?? shippingAddress.zipCode;
     return typeof raw === 'string' || typeof raw === 'number'
       ? String(raw)
       : undefined;
   }
 
-  private normalizeIdempotencyKey(rawKey?: string): string | null {
-    if (!rawKey) return null;
+  private normalizeIdempotencyKey(rawKey?: string): string {
+    if (!rawKey || typeof rawKey !== 'string') {
+      throw new BadRequestException(
+        'O cabeçalho Idempotency-Key é obrigatório para criar pedidos.',
+      );
+    }
+
     const trimmed = rawKey.trim();
-    if (!trimmed) return null;
+    if (!trimmed) {
+      throw new BadRequestException(
+        'O cabeçalho Idempotency-Key não pode ser vazio.',
+      );
+    }
+
     if (trimmed.length > 128) {
       throw new BadRequestException(
         'Idempotency-Key deve ter no máximo 128 caracteres.',
       );
     }
+
     return trimmed;
   }
 
@@ -86,7 +97,7 @@ export class OrdersService {
     data: CreateOrderData | undefined | null,
     rawIdempotencyKey?: string,
   ) {
-    if (!data || typeof data !== 'object') {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
       throw new BadRequestException(
         'O corpo da requisição deve ser um objeto JSON válido com itens do pedido.',
       );
@@ -94,36 +105,36 @@ export class OrdersService {
 
     const idempotencyKey = this.normalizeIdempotencyKey(rawIdempotencyKey);
 
-    if (idempotencyKey) {
-      const existingOrder = await this.prisma.order.findUnique({
-        where: {
-          userId_idempotencyKey: {
-            userId,
-            idempotencyKey,
+    const existingOrder = await this.prisma.order.findUnique({
+      where: {
+        userId_idempotencyKey: {
+          userId,
+          idempotencyKey,
+        },
+      },
+      include: {
+        items: {
+          include: {
+            variant: true,
           },
         },
-        include: {
-          items: {
-            include: {
-              variant: true,
-            },
-          },
-        },
-      });
+      },
+    });
 
-      if (existingOrder) {
-        return existingOrder;
-      }
+    if (existingOrder) {
+      return existingOrder;
     }
 
-    if (!data.items?.length) {
+    if (!Array.isArray(data.items) || data.items.length === 0) {
       throw new BadRequestException('O pedido precisa ter pelo menos um produto.');
     }
 
     if (
       data.items.some(
         item =>
-          !item.productId ||
+          !item ||
+          typeof item.productId !== 'string' ||
+          !item.productId.trim() ||
           !Number.isInteger(item.quantity) ||
           item.quantity <= 0,
       )
@@ -136,14 +147,26 @@ export class OrdersService {
 
     if (cep) {
       const method: ShippingMethod = data.shippingMethod ?? 'sedex';
-      const selectedShipping = await this.shippingService.resolveSelectedOption(
-        cep,
-        method,
-        data.items.map(item => ({
-          quantity: item.quantity,
-        })),
-      );
-      shippingDecimal = new Prisma.Decimal(selectedShipping.price);
+      try {
+        const selectedShipping = await this.shippingService.resolveSelectedOption(
+          cep,
+          method,
+          data.items.map(item => ({
+            quantity: item.quantity,
+          })),
+        );
+        shippingDecimal = new Prisma.Decimal(selectedShipping.price);
+      } catch (error) {
+        if (
+          error instanceof BadRequestException ||
+          error instanceof NotFoundException
+        ) {
+          throw error;
+        }
+        throw new BadRequestException(
+          'Não foi possível calcular o frete para o CEP informado.',
+        );
+      }
     } else if (data.shippingMethod) {
       throw new BadRequestException(
         'Informe um CEP válido para calcular a modalidade de frete.',
@@ -273,31 +296,42 @@ export class OrdersService {
         });
       });
     } catch (error) {
-      if (
-        idempotencyKey &&
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        const existingOrder = await this.prisma.order.findUnique({
-          where: {
-            userId_idempotencyKey: {
-              userId,
-              idempotencyKey,
-            },
-          },
-          include: {
-            items: {
-              include: {
-                variant: true,
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          const raceOrder = await this.prisma.order.findUnique({
+            where: {
+              userId_idempotencyKey: {
+                userId,
+                idempotencyKey,
               },
             },
-          },
-        });
+            include: {
+              items: {
+                include: {
+                  variant: true,
+                },
+              },
+            },
+          });
 
-        if (existingOrder) {
-          return existingOrder;
+          if (raceOrder) {
+            return raceOrder;
+          }
+        }
+
+        if (error.code === 'P2000') {
+          throw new BadRequestException(
+            'Um dos campos informados excede o tamanho máximo permitido.',
+          );
+        }
+
+        if (error.code === 'P2025') {
+          throw new NotFoundException(
+            'Registro relacionado não encontrado para concluir o pedido.',
+          );
         }
       }
+
       throw error;
     }
   }
