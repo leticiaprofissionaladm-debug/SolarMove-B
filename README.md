@@ -1,45 +1,77 @@
-# SOLAR MOVE — Backend
+<p align="center">
+  <img src="../SolarMove-F/public/logo.jpg" alt="Logo SolarMove" width="160" />
+</p>
 
-**API REST · Node.js + NestJS + Prisma**
+<h1 align="center">SolarMove-B — API RESTful E-commerce SolarMove</h1>
 
-[![Backend](https://img.shields.io/badge/Backend-NestJS-4a252d?style=for-the-badge)](https://solarmove-b.onrender.com)
-[![Database](https://img.shields.io/badge/Database-MySQL-c86d51?style=for-the-badge)](https://www.prisma.io/)
-[![Deploy](https://img.shields.io/badge/Deploy-Render-3b5e4d?style=for-the-badge)](https://solarmove-b.onrender.com)
-
-[**API publicada**](https://solarmove-b.onrender.com) · [**Documentação Swagger**](https://solarmove-b.onrender.com/api/docs) · [**Backend no GitHub**](https://github.com/leticiaprofissionaladm-debug/SolarMove-B) · [**Frontend no GitHub**](https://github.com/leticiaprofissionaladm-debug/SolarMove-F)
+<p align="center">
+  API modular em <strong>NestJS</strong>, <strong>TypeScript</strong>, <strong>Prisma ORM</strong> e <strong>MySQL (TiDB Cloud)</strong> para o e-commerce de moda fitness feminina <strong>SolarMove</strong>.<br />
+ 
+</p>
 
 ---
 
-## Sobre o projeto
+## Visão Geral e Links
 
-O **Solar Move Backend** é responsável pela lógica de negócio, persistência de dados e integração da plataforma Solar Move.
+* **Produção (Render):** `https://solarmove-b.onrender.com`
+* **Documentação Interativa Swagger (`/api/docs`):** `https://solarmove-b.onrender.com/api/docs`
+* **Especificação OpenAPI JSON (`/api/docs-json`):** `https://solarmove-b.onrender.com/api/docs-json`
+* **Frontend em Produção:** `https://solarmove-f.onrender.com`
+* **Repositório Frontend (`SolarMove-F`):** `https://github.com/leticiaprofissionaladm-debug/SolarMove-F.git`
+* **Repositório Backend (`SolarMove-B`):** `https://github.com/leticiaprofissionaladm-debug/SolarMove-B.git`
 
-Desenvolvido com **NestJS** e **Prisma**, disponibiliza uma API REST para operações da loja, autenticação, gerenciamento de produtos e variantes, estoque transacional, carrinho, pedidos, avaliações e lançamentos financeiros.
+---
 
-## Funcionalidades e regras de negócio
+## 1. Ambiente, Ferramentas e Versões
 
-- **Autenticação e perfis:** cadastro e login de clientes com JWT/Passport e controle de acesso por perfil.
-- **Produtos e variantes (`SKU`):** criação e atualização de produtos com suporte a variantes e geração/validação de `sku` único no inventário.
-- **Carrinho e pedidos transacionais:** vínculo de `variantId` nos itens de carrinho (`CartItem`) e pedido (`OrderItem`), validação de estoque por variante e cálculos monetários com precisão decimal.
-- **Devolução de estoque:** reposição automática das unidades para a variante correspondente ao cancelar ou excluir pedidos.
-- **Avaliações de produtos:** registro de avaliações por usuário (`userId`) com prevenção de duplicidade para o mesmo produto.
-- **Módulo financeiro:** suporte a `orderId` opcional com validação da existência do pedido (`404` quando inexistente).
-- **Seed idempotente:** execução segura sem duplicação de dados base e sem produtos mockados fixos para cadastro via front-end.
-- **Mídia, entrega e notificações:** gestão de endereços, cálculo de frete, upload de imagens via Cloudinary e envio de e-mails por Brevo ou SMTP.
-- **Documentação interativa:** endpoints documentados em Swagger (`/api/docs`).
+| Item | Especificação / Versão |
+| :--- | :--- |
+| **Node.js** | `v22.19.0` (testado também em `v22.24.0`) |
+| **npm** | `11.6.0` |
+| **Git** | `2.41.0.windows.3` |
+| **Framework Backend** | NestJS (`11.x`) em TypeScript (`5.x`) |
+| **ORM & Cliente** | Prisma ORM e Prisma Client `v6.19.3` |
+| **Banco de Dados** | MySQL / TiDB Cloud (`gateway01.sa-east-1.prod.aws.tidbcloud.com:4000`, schema `test`) |
+| **Hospedagem & Mídia** | Render (API e Frontend) e Cloudinary (`res.cloudinary.com`) |
+| **IDE & Ferramentas** | Visual Studio Code, GitHub, Postman/Swagger UI, Lighthouse |
 
-## Tecnologias
+---
 
-- **Node.js**
-- **NestJS**
-- **TypeScript**
-- **Prisma ORM (v6.19.3)**
-- **MySQL / TiDB Cloud**
-- **JWT e Passport**
-- **Cloudinary**
-- **Swagger**
+## 2. Todas as Instalações Necessárias e Utilizadas no Projeto
 
-## Como executar localmente
+### 2.1. Pré-requisitos de Sistema e Conta
+* **Node.js** (`>= 20` / `v22.19.0` recomendado) e **npm** (`11.6.0`).
+* **Git** configurado com acesso ao GitHub.
+* **Instância MySQL ou cluster TiDB Cloud** com conexão SSL/TLS.
+* **Conta no Cloudinary** (para upload e hospedagem de imagens de produtos, looks e avaliações).
+* **Conta no Render** (para deploy contínuo a partir da branch `main`).
 
-### 1. Clone o repositório
+### 2.2. Dependências de Produção (`dependencies`) do Backend
+* **Núcleo NestJS e HTTP:** `@nestjs/core`, `@nestjs/common`, `@nestjs/platform-express`, `@nestjs/config`, `reflect-metadata`, `rxjs`
+* **Banco de Dados:** `@prisma/client` (`6.19.3`)
+* **Autenticação e Autorização:** `@nestjs/jwt`, `@nestjs/passport`, `passport`, `passport-jwt`, `bcryptjs`
+* **Segurança HTTP e Rate Limiting:** `helmet`, `@nestjs/throttler`
+* **Validação de DTOs:** `class-validator`, `class-transformer`
+* **Documentação OpenAPI / Swagger:** `@nestjs/swagger`, `swagger-ui-express`
+* **Upload e Mídia:** `cloudinary`, `multer`
 
+### 2.3. Dependências de Desenvolvimento e Testes (`devDependencies`) do Backend
+* **CLI, Build e Teste NestJS:** `@nestjs/cli`, `@nestjs/schematics`, `@nestjs/testing`, `typescript`, `ts-node`, `tsconfig-paths`
+* **Prisma CLI e Seed:** `prisma` (`6.19.3`)
+* **Testes Automatizados:** `jest`, `ts-jest`, `@types/jest`, `supertest`, `@types/supertest`
+* **Tipagens e Qualidade:** `@types/node`, `@types/express`, `@types/bcryptjs`, `@types/passport-jwt`, `@types/multer`, `eslint`, `prettier`
+
+### 2.4. Dependências Utilizadas no Ecossistema Frontend (`SolarMove-F`)
+Para rodar e manter o projeto Full Stack completo, o frontend utiliza:
+* **Runtime e UI:** `react`, `react-dom`, `lucide-react` (e integração com **VLibras** e **ViaCEP**)
+* **Build, Linguagem e Lint:** `vite`, `@vitejs/plugin-react`, `typescript`, `@types/react`, `@types/react-dom`, `oxlint` / `eslint`
+
+---
+
+## 3. Instalação e Execução Passo a Passo
+
+### Passo 1 — Clonar e instalar dependências com `npm ci`
+```bash
+git clone [https://github.com/leticiaprofissionaladm-debug/SolarMove-B.git](https://github.com/leticiaprofissionaladm-debug/SolarMove-B.git)
+cd SolarMove-B
+npm ci
