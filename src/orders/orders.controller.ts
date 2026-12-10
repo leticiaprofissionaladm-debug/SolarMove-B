@@ -183,4 +183,33 @@ export class OrdersController {
     this.checkAdmin(req);
     return this.ordersService.remove(id);
   }
+  @Patch(':id/cancel')
+  @ApiOperation({ summary: 'Cancelar próprio pedido (dono do pedido)' })
+  @ApiParam({ name: 'id', description: 'ID do pedido' })
+  @ApiResponse({ status: 200, description: 'Pedido cancelado com sucesso.' })
+  @ApiResponse({ status: 400, description: 'Pedido não pode mais ser cancelado.' })
+  @ApiResponse({ status: 401, description: 'Token JWT ausente ou inválido.' })
+  @ApiResponse({ status: 403, description: 'Pedido pertence a outro usuário.' })
+  @ApiResponse({ status: 404, description: 'Pedido não encontrado.' })
+  async cancelMine(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    const order = await this.ordersService.findOne(
+      id,
+      req.user.sub,
+      req.user.role === 'ADMIN',
+    );
+
+    if (
+      order.status !== OrderStatus.PENDING &&
+      order.status !== OrderStatus.CONFIRMED
+    ) {
+      throw new BadRequestException(
+        'Este pedido não pode mais ser cancelado.',
+      );
+    }
+
+    return this.ordersService.updateStatus(id, OrderStatus.CANCELLED);
+  }
 }
