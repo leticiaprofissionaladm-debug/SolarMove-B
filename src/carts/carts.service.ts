@@ -2,16 +2,16 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
-} from '@nestjs/common'
+} from '@nestjs/common';
 
-import { PrismaService } from '../prisma/prisma.service'
+import { PrismaService } from '../prisma/prisma.service';
 
 type CartItemData = {
-  productId: string
-  quantity: number
-  color: string
-  size: string
-}
+  productId: string;
+  quantity: number;
+  color: string;
+  size: string;
+};
 
 @Injectable()
 export class CartService {
@@ -21,10 +21,10 @@ export class CartService {
   async findMine(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-    })
+    });
 
     if (!user || !user.active) {
-      throw new NotFoundException('Cliente não encontrado.')
+      throw new NotFoundException('Cliente não encontrado.');
     }
 
     const cart = await this.prisma.cart.findUnique({
@@ -45,7 +45,7 @@ export class CartService {
           },
         },
       },
-    })
+    });
 
     return (
       cart ?? {
@@ -53,11 +53,15 @@ export class CartService {
         userId,
         items: [],
       }
-    )
+    );
   }
 
   // Adicionar ou atualizar item
   async addItem(userId: string, data: CartItemData) {
+    if (!data || typeof data !== 'object') {
+      throw new BadRequestException('Dados do produto inválidos.');
+    }
+
     if (
       !data.productId ||
       !data.color?.trim() ||
@@ -65,11 +69,11 @@ export class CartService {
       !Number.isInteger(data.quantity) ||
       data.quantity <= 0
     ) {
-      throw new BadRequestException('Dados do produto inválidos.')
+      throw new BadRequestException('Dados do produto inválidos.');
     }
 
-    const color = data.color.trim()
-    const size = data.size.trim()
+    const color = data.color.trim();
+    const size = data.size.trim();
 
     return this.prisma.$transaction(async tx => {
       const product = await tx.product.findFirst({
@@ -77,10 +81,10 @@ export class CartService {
           id: data.productId,
           active: true,
         },
-      })
+      });
 
       if (!product) {
-        throw new NotFoundException('Produto não encontrado.')
+        throw new NotFoundException('Produto não encontrado.');
       }
 
       const inventory = await tx.inventory.findUnique({
@@ -91,17 +95,17 @@ export class CartService {
             size,
           },
         },
-      })
+      });
 
       if (!inventory || inventory.quantity < data.quantity) {
-        throw new BadRequestException('Estoque insuficiente.')
+        throw new BadRequestException('Estoque insuficiente.');
       }
 
       const cart = await tx.cart.upsert({
         where: { userId },
         create: { userId },
         update: {},
-      })
+      });
 
       const existing = await tx.cartItem.findUnique({
         where: {
@@ -112,14 +116,14 @@ export class CartService {
             size,
           },
         },
-      })
+      });
 
-      const newQuantity = (existing?.quantity ?? 0) + data.quantity
+      const newQuantity = (existing?.quantity ?? 0) + data.quantity;
 
       if (newQuantity > inventory.quantity) {
         throw new BadRequestException(
           `Estoque disponível: ${inventory.quantity} unidade(s).`,
-        )
+        );
       }
 
       return tx.cartItem.upsert({
@@ -143,23 +147,23 @@ export class CartService {
           variantId: inventory.id,
           quantity: newQuantity,
         },
-      })
-    })
+      });
+    });
   }
 
   // Definir quantidade de um item
   async updateItem(userId: string, itemId: string, quantity: number) {
     if (!Number.isInteger(quantity) || quantity < 0) {
-      throw new BadRequestException('Quantidade inválida.')
+      throw new BadRequestException('Quantidade inválida.');
     }
 
     return this.prisma.$transaction(async tx => {
       const cart = await tx.cart.findUnique({
         where: { userId },
-      })
+      });
 
       if (!cart) {
-        throw new NotFoundException('Carrinho não encontrado.')
+        throw new NotFoundException('Carrinho não encontrado.');
       }
 
       const item = await tx.cartItem.findFirst({
@@ -170,18 +174,18 @@ export class CartService {
         include: {
           product: true,
         },
-      })
+      });
 
       if (!item) {
-        throw new NotFoundException('Item não encontrado no carrinho.')
+        throw new NotFoundException('Item não encontrado no carrinho.');
       }
 
       if (quantity === 0) {
         await tx.cartItem.delete({
           where: { id: itemId },
-        })
+        });
 
-        return { message: 'Item removido do carrinho.' }
+        return { message: 'Item removido do carrinho.' };
       }
 
       const inventory = item.variantId
@@ -196,12 +200,12 @@ export class CartService {
                 size: item.size,
               },
             },
-          })
+          });
 
       if (!inventory || quantity > inventory.quantity) {
         throw new BadRequestException(
           `Estoque disponível: ${inventory?.quantity ?? 0} unidade(s).`,
-        )
+        );
       }
 
       return tx.cartItem.update({
@@ -210,18 +214,18 @@ export class CartService {
           variantId: inventory.id,
           quantity,
         },
-      })
-    })
+      });
+    });
   }
 
   // Remover um item
   async removeItem(userId: string, itemId: string) {
     const cart = await this.prisma.cart.findUnique({
       where: { userId },
-    })
+    });
 
     if (!cart) {
-      throw new NotFoundException('Carrinho não encontrado.')
+      throw new NotFoundException('Carrinho não encontrado.');
     }
 
     const item = await this.prisma.cartItem.findFirst({
@@ -229,33 +233,33 @@ export class CartService {
         id: itemId,
         cartId: cart.id,
       },
-    })
+    });
 
     if (!item) {
-      throw new NotFoundException('Item não encontrado no carrinho.')
+      throw new NotFoundException('Item não encontrado no carrinho.');
     }
 
     await this.prisma.cartItem.delete({
       where: { id: itemId },
-    })
+    });
 
-    return { message: 'Item removido com sucesso.' }
+    return { message: 'Item removido com sucesso.' };
   }
 
   // Esvaziar carrinho
   async clear(userId: string) {
     const cart = await this.prisma.cart.findUnique({
       where: { userId },
-    })
+    });
 
     if (!cart) {
-      return { message: 'Carrinho já está vazio.' }
+      return { message: 'Carrinho já está vazio.' };
     }
 
     await this.prisma.cartItem.deleteMany({
       where: { cartId: cart.id },
-    })
+    });
 
-    return { message: 'Carrinho esvaziado com sucesso.' }
+    return { message: 'Carrinho esvaziado com sucesso.' };
   }
 }
