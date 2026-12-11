@@ -106,6 +106,7 @@ describe('AuthService (Fluxos Críticos de Autenticação e Senha)', () => {
       findFirst: mockFn(),
       create: mockFn(),
       update: mockFn(),
+      updateMany: mockFn(),
     },
   };
 
@@ -274,7 +275,7 @@ describe('AuthService (Fluxos Críticos de Autenticação e Senha)', () => {
       resetPasswordToken: expectedHash,
       resetPasswordExpires: new Date(Date.now() + 10 * 60 * 1000),
     });
-    prismaMock.user.update.mockResolvedValueOnce({});
+    prismaMock.user.updateMany.mockResolvedValueOnce({ count: 1 });
 
     const res = await service.resetPassword(rawToken, 'NovaSenha!456');
 
@@ -285,9 +286,12 @@ describe('AuthService (Fluxos Críticos de Autenticação e Senha)', () => {
         }),
       }),
     );
-    expect(prismaMock.user.update).toHaveBeenCalledWith(
+    expect(prismaMock.user.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'user-1' },
+        where: expect.objectContaining({
+          id: 'user-1',
+          resetPasswordToken: expectedHash,
+        }),
         data: expect.objectContaining({
           resetPasswordToken: null,
           resetPasswordExpires: null,

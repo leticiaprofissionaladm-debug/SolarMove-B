@@ -163,12 +163,16 @@ describe('OrdersService (Etapa 4C - Fluxos Críticos)', () => {
       }),
     );
 
-    const result = await service.create('user-1', {
-      shipping: 0.01,
-      shippingMethod: 'sedex',
-      shippingAddress: { cep: '01310-100' },
-      items: [{ productId: 'prod-1', quantity: 2, color: 'Verde', size: 'M' }],
-    });
+    const result = await service.create(
+      'user-1',
+      {
+        shipping: 0.01,
+        shippingMethod: 'sedex',
+        shippingAddress: { cep: '01310-100' },
+        items: [{ productId: 'prod-1', quantity: 2, color: 'Verde', size: 'M' }],
+      },
+      'idem-key-t09',
+    );
 
     expect(shippingServiceMock.resolveSelectedOption).toHaveBeenCalledWith(
       '01310-100',
@@ -219,9 +223,13 @@ describe('OrdersService (Etapa 4C - Fluxos Críticos)', () => {
     txMock.inventory.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(
-      service.create('user-1', {
-        items: [{ productId: 'prod-1', quantity: 1, color: 'Verde', size: 'M' }],
-      }),
+      service.create(
+        'user-1',
+        {
+          items: [{ productId: 'prod-1', quantity: 1, color: 'Verde', size: 'M' }],
+        },
+        'idem-key-t10',
+      ),
     ).rejects.toThrow('Estoque insuficiente');
   });
 
