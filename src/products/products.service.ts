@@ -325,13 +325,27 @@ export class ProductsService {
         }
 
         if (dto.colors !== undefined) {
+          const seenColors = new Set<string>();
+          const uniqueColors = dto.colors
+            .map(color => ({
+              name: color.name.trim(),
+              hex: color.hex.trim(),
+            }))
+            .filter(color => {
+              if (!color.name) return false;
+              const key = color.name.toLowerCase();
+              if (seenColors.has(key)) return false;
+              seenColors.add(key);
+              return true;
+            });
+
           await tx.productColor.deleteMany({
             where: { productId: id },
           });
 
-          if (dto.colors.length) {
+          if (uniqueColors.length) {
             await tx.productColor.createMany({
-              data: dto.colors.map(color => ({
+              data: uniqueColors.map(color => ({
                 name: color.name,
                 hex: color.hex,
                 productId: id,
