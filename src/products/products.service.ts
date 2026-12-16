@@ -287,95 +287,103 @@ export class ProductsService {
 
     const targetSlug = dto.slug ?? existingProduct.slug;
 
-    return this.prisma.$transaction(async tx => {
-      const product = await tx.product.update({
-        where: { id },
-        data: {
-          ...(dto.name !== undefined && { name: dto.name }),
-          ...(dto.slug !== undefined && { slug: dto.slug }),
-          ...(dto.description !== undefined && {
-            description: dto.description,
-          }),
-          ...(dto.price !== undefined && { price: dto.price }),
-          ...(dto.active !== undefined && { active: dto.active }),
-          ...(dto.featured !== undefined && {
-            featured: dto.featured,
-          }),
-          ...(dto.categoryId !== undefined && {
-            categoryId: dto.categoryId,
-          }),
-        },
-      });
-
-      if (dto.images !== undefined) {
-        await tx.productImage.deleteMany({
-          where: { productId: id },
+    return this.prisma.$transaction(
+      async tx => {
+        const product = await tx.product.update({
+          where: { id },
+          data: {
+            ...(dto.name !== undefined && { name: dto.name }),
+            ...(dto.slug !== undefined && { slug: dto.slug }),
+            ...(dto.description !== undefined && {
+              description: dto.description,
+            }),
+            ...(dto.price !== undefined && { price: dto.price }),
+            ...(dto.active !== undefined && { active: dto.active }),
+            ...(dto.featured !== undefined && {
+              featured: dto.featured,
+            }),
+            ...(dto.categoryId !== undefined && {
+              categoryId: dto.categoryId,
+            }),
+          },
         });
 
-        if (dto.images.length) {
-          await tx.productImage.createMany({
-            data: dto.images.map((image, index) => ({
-              url: image.url,
-              position: index,
-              productId: id,
-            })),
+        if (dto.images !== undefined) {
+          await tx.productImage.deleteMany({
+            where: { productId: id },
           });
-        }
-      }
 
-      if (dto.colors !== undefined) {
-        await tx.productColor.deleteMany({
-          where: { productId: id },
-        });
-
-        if (dto.colors.length) {
-          await tx.productColor.createMany({
-            data: dto.colors.map(color => ({
-              name: color.name,
-              hex: color.hex,
-              productId: id,
-            })),
-          });
-        }
-      }
-
-      if (dto.inventories !== undefined) {
-        for (const item of dto.inventories) {
-          const sku = this.buildSku(
-            targetSlug,
-            item.color,
-            item.size,
-            (item as { sku?: string }).sku,
-          );
-
-          await tx.inventory.upsert({
-            where: {
-              productId_color_size: {
+          if (dto.images.length) {
+            await tx.productImage.createMany({
+              data: dto.images.map((image, index) => ({
+                url: image.url,
+                position: index,
                 productId: id,
-                color: item.color,
-                size: item.size,
-              },
-            },
-            update: {
-              quantity: item.quantity,
-              sku,
-            },
-            create: {
-              productId: id,
-              color: item.color,
-              size: item.size,
-              quantity: item.quantity,
-              sku,
-            },
-          });
+              })),
+            });
+          }
         }
-      }
 
-      return {
-        message: 'Produto atualizado com sucesso!',
-        product,
-      };
-    });
+        if (dto.colors !== undefined) {
+          await tx.productColor.deleteMany({
+            where: { productId: id },
+          });
+
+          if (dto.colors.length) {
+            await tx.productColor.createMany({
+              data: dto.colors.map(color => ({
+                name: color.name,
+                hex: color.hex,
+                productId: id,
+              })),
+            });
+          }
+        }
+
+        if (dto.inventories !== undefined) {
+          await Promise.all(
+            dto.inventories.map(item => {
+              const sku = this.buildSku(
+                targetSlug,
+                item.color,
+                item.size,
+                (item as { sku?: string }).sku,
+              );
+
+              return tx.inventory.upsert({
+                where: {
+                  productId_color_size: {
+                    productId: id,
+                    color: item.color,
+                    size: item.size,
+                  },
+                },
+                update: {
+                  quantity: item.quantity,
+                  sku,
+                },
+                create: {
+                  productId: id,
+                  color: item.color,
+                  size: item.size,
+                  quantity: item.quantity,
+                  sku,
+                },
+              });
+            }),
+          );
+        }
+
+        return {
+          message: 'Produto atualizado com sucesso!',
+          product,
+        };
+      },
+      {
+        timeout: 15000,
+        maxWait: 10000,
+      },
+    );
   }
 
   // EXCLUIR PRODUTO (DESATIVAR)
