@@ -107,12 +107,14 @@ cd SolarMove-B
 npm ci
 
 
+
 Passo 2 — Configurar o banco local e o arquivo .env
 
 Inicie o MySQL local e crie o banco de testes solarmove_teste. Configure o .env local (sem commitar segredos reais):
 
 DATABASE_URL="mysql://root:@localhost:3306/solarmove_teste"
 PORT=3000
+
 
 
 Nunca utilize o banco de produção para testes destrutivos e não exponha credenciais ou tokens em arquivos versionados ou capturas de tela.
@@ -126,6 +128,7 @@ npx prisma db seed
 npm run start:dev
 
 
+
 API / Swagger: http://localhost:3000/api/docs
 
 Endpoint de Produtos: http://localhost:3000/api/products
@@ -133,6 +136,7 @@ Endpoint de Produtos: http://localhost:3000/api/products
 Para inspecionar os registros localmente em outro terminal:
 
 npx prisma studio
+
 
 
 Prisma Studio: http://localhost:5555
@@ -144,6 +148,8 @@ Para compilar o projeto:
 npm run build
 
 
+
 Para executar a suíte de testes com cobertura:
 
 npm test -- --coverage --runInBand
+
