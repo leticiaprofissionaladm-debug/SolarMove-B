@@ -325,7 +325,6 @@ export class ProductsService {
         }
 
         if (dto.colors !== undefined) {
-<<<<<<< HEAD
           const seenColors = new Set<string>();
           const uniqueColors = dto.colors
             .map(color => ({
@@ -340,21 +339,13 @@ export class ProductsService {
               return true;
             });
 
-=======
->>>>>>> revisao-local
           await tx.productColor.deleteMany({
             where: { productId: id },
           });
 
-<<<<<<< HEAD
           if (uniqueColors.length) {
             await tx.productColor.createMany({
               data: uniqueColors.map(color => ({
-=======
-          if (dto.colors.length) {
-            await tx.productColor.createMany({
-              data: dto.colors.map(color => ({
->>>>>>> revisao-local
                 name: color.name,
                 hex: color.hex,
                 productId: id,
