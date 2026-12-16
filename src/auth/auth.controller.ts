@@ -5,6 +5,8 @@ import {
   Get,
   Req,
   UseGuards,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -45,9 +47,10 @@ export class AuthController {
   }
 
   @Post('login')
+  @HttpCode(HttpStatus.OK)
   @Throttle({ default: { ttl: 60_000, limit: 15 } })
   @ApiOperation({ summary: 'Realizar login' })
-  @ApiResponse({ status: 201, description: 'Login realizado com sucesso.' })
+  @ApiResponse({ status: 200, description: 'Login realizado com sucesso.' })
   @ApiResponse({ status: 400, description: 'Credenciais inválidas ou mal formatadas.' })
   @ApiResponse({ status: 401, description: 'E-mail ou senha inválidos.' })
   @ApiResponse({ status: 429, description: 'Muitas requisições; tente novamente em instantes.' })
